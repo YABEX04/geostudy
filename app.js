@@ -1,8 +1,9 @@
 // 国当てドリル 本体
 {
 const $=id=>document.getElementById(id);
-// 国旗の画像（GitHubの一度にアップできる数の都合で2つのフォルダに分けている）
-const flagURL=a=>(a<"kr"?"flags1/":"flags2/")+a+".svg";
+// 国旗の画像：flags.js にまとめたものを使う（読めなかったときだけファイルを使う）
+const flagCache={};
+const flagURL=a=>{const s=window.FLAGS&&window.FLAGS[a];if(s)return flagCache[a]||(flagCache[a]="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s));return (a<"kr"?"flags1/":"flags2/")+a+".svg"};
 const ROUND=10, DAILY=5;
 const PD=window.PlateDraw;
 const C=window.COUNTRIES.map(([a,id,ja,reg,drive,tip])=>({a,id,ja,reg,drive,tip}));
@@ -31,7 +32,10 @@ let LQ=null;
 const LANG_FILES=["lang-eu.js","lang-as.js","lang-rest.js"];
 function loadLang(){
   if(LQ)return Promise.resolve();
-  return Promise.all(LANG_FILES.map(f=>new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=f;sc.onload=res;sc.onerror=rej;document.head.append(sc)})))
+  if(loadLang.p)return loadLang.p;
+  // 読み込む順番を固定する（順番が変わると、対戦で人によって問題がずれるため）
+  window.LANG=[];
+  loadLang.p=LANG_FILES.reduce((pr,f)=>pr.then(()=>new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=f;sc.onload=res;sc.onerror=rej;document.head.append(sc)})),Promise.resolve())
     .then(()=>{
       LQ=[];
       for(const l of window.LANG||[])for(const [kind,text,expl,ov] of l.items){
@@ -40,6 +44,8 @@ function loadLang(){
       }
       MODES.lang.total=new Set(LQ.flatMap(q=>[...q.set])).size;
     });
+  loadLang.p.catch(()=>{loadLang.p=null});
+  return loadLang.p;
 }
 const missKey=q=>q.m==="lang"?q.id:q.a;
 
@@ -60,7 +66,7 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 
 let mode="flag";
 const svg=d3.select("#map"),root=svg.append("g");
-let feats=[],featByA=new Map(),proj,path,W=0,H=0,K=1;
+let feats=[],featByA=new Map(),proj,path,W=0,H=0,K=1,coastMesh=null;
 const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{root.attr("transform",e.transform);K=e.transform.k;sizeMarkers();sizeLabels()});
 svg.call(zoom).on("dblclick.zoom",null);
 
@@ -80,11 +86,14 @@ function draw(){
   proj=d3.geoNaturalEarth1().fitExtent([[6,6],[W-6,H-6]],{type:"Sphere"});
   path=d3.geoPath(proj);
   root.selectAll("*").remove();
+  mapDefs();
   root.append("path").attr("class","sphere").attr("d",path({type:"Sphere"}));
-  root.selectAll("path.c").data(feats).join("path")
+  root.append("path").attr("class","grat").attr("d",path(d3.geoGraticule10()));
+  if(coastMesh)root.append("path").attr("class","coast").attr("d",path(coastMesh));
+  root.append("g").attr("class","land").selectAll("path.c").data(feats).join("path")
     .attr("class",f=>byNum.get(f.id)?"c":"c out")
-    .attr("d",path).attr("data-a",f=>byNum.get(f.id)||"")
-    .on("click",(e,f)=>answer(byNum.get(f.id)||null,outName(f)));
+    .attr("d",path).attr("data-a",f=>byNum.get(f.id)||"").attr("data-f",f=>f.id||f.properties.name)
+    .on("click",(e,f)=>pick(byNum.get(f.id)||null,outName(f),f.id||f.properties.name));
   const mk=C.filter(c=>TINY.has(c.a)).map(c=>{
     const f=featByA.get(c.a);
     const p=PTS[c.a]||d3.geoCentroid(f?largestPart(f):null);
@@ -92,7 +101,7 @@ function draw(){
   });
   const g=root.selectAll("g.mk").data(mk).join("g").attr("class","mk").attr("data-a",d=>d.c.a)
     .attr("transform",d=>`translate(${d.xy[0]},${d.xy[1]})`)
-    .on("click",(e,d)=>{e.stopPropagation();answer(d.c.a)});
+    .on("click",(e,d)=>{e.stopPropagation();pick(d.c.a,null,null)});
   g.append("circle").attr("class","hit");
   g.append("circle").attr("class","dot");
   // 国名ラベル：拡大するほど、大きい国から順に表示。収録外の国は薄く
@@ -108,11 +117,64 @@ function draw(){
     const part=largestPart(f);lb.push({name:outName(f),xy:proj(d3.geoCentroid(part)),area:path.area(part),out:1});
   }
   const pri=d=>d.tiny?-1:d.area*(d.out?0.4:1);lb.sort((a,b)=>pri(b)-pri(a));
+  root.append("g").attr("class","pins");root.append("g").attr("class","rings");
   lblNodes=root.selectAll("text.lbl").data(lb).join("text").attr("class",d=>d.out?"lbl out":"lbl")
     .attr("text-anchor",d=>d.tiny?"start":"middle").text(d=>d.name).nodes();
-  svg.call(zoom.translateExtent([[0,0],[W,H]]).extent([[0,0],[W,H]]));
+  svg.call(zoom.translateExtent([[-W*.3,-H*.3],[W*1.3,H*1.3]]).extent([[0,0],[W,H]]));
   svg.call(zoom.transform,homeT());
   paint();placeLabels();
+}
+// 海の波模様・陸のグラデーション・光の効果
+function mapDefs(){
+  if(svg.select("defs").size())return;
+  const d=svg.insert("defs",":first-child");
+  const pt=d.append("pattern").attr("id","seaWave").attr("width",36).attr("height",18).attr("patternUnits","userSpaceOnUse");
+  pt.append("path").attr("d","M0 9 Q9 4 18 9 T36 9").attr("fill","none").attr("stroke","rgba(130,180,240,.07)").attr("stroke-width",.8);
+  const lg=d.append("linearGradient").attr("id","landG").attr("x1",0).attr("y1",0).attr("x2",0).attr("y2",1);
+  lg.append("stop").attr("offset","0").attr("stop-color","#4b5f84");lg.append("stop").attr("offset","1").attr("stop-color","#2d3b57");
+  const gl=d.append("filter").attr("id","glow").attr("x","-50%").attr("y","-50%").attr("width","200%").attr("height","200%");
+  gl.append("feGaussianBlur").attr("stdDeviation",3).attr("result","b");
+  const m=gl.append("feMerge");m.append("feMergeNode").attr("in","b");m.append("feMergeNode").attr("in","SourceGraphic");
+}
+// 地図で国をえらぶ（GUESSで決定）
+let sel=null;
+function canPick(){
+  if(B&&B.on){if(B.qdone||B.me.out||B.locked.has(B.me))return false;const t=bEl();return t>=0&&t<=QT&&(B.rt?B.qs!==undefined:!!B.t0)}
+  return st.playing&&!st.locked;
+}
+function pick(a,eng,fid){
+  if(!canPick())return;
+  sel={a,eng,fid};
+  root.selectAll(".sel").classed("sel",false);
+  if(a)root.selectAll(`[data-a="${a}"]`).classed("sel",true);else root.selectAll("path.c").filter(function(){return this.dataset.f==String(fid)}).classed("sel",true);
+  const name=a?byA.get(a).ja:(eng||"収録外の国");
+  $("guessLbl").innerHTML="";const b=document.createElement("b");b.textContent=name;$("guessLbl").append("選択中：",b);
+  $("guessBtn").disabled=false;FX.SFX.tap();
+}
+function clearSel(){sel=null;root.selectAll(".sel").classed("sel",false);$("guessLbl").textContent="国をえらんでください";$("guessBtn").disabled=true}
+function doGuess(){if(!sel||!canPick())return;const s=sel;clearSel();answer(s.a,s.eng,s.fid)}
+// 国の地図上の位置（ピンや光の輪に使う）
+function posOf(a,fid){
+  if(a){if(PTS[a])return proj(PTS[a]);const f=featByA.get(a);return f?proj(d3.geoCentroid(largestPart(f))):null}
+  const f=feats.find(x=>String(x.id||x.properties.name)===String(fid));return f?proj(d3.geoCentroid(largestPart(f))):null;
+}
+const PINC=["#f6d98c","#6fd3c6","#ff8a8e","#a9b8ff"];
+function addPin(name,a,fid,color,ok){
+  const xy=posOf(a,fid);if(!xy)return;
+  const g=root.select("g.pins").append("g").attr("class","pin").attr("transform",`translate(${xy[0]},${xy[1]})`);
+  g.append("circle").attr("fill",ok?"#f6d98c":color);
+  g.append("text").text(name+(ok?" ○":" ×"));
+  sizeMarkers();
+}
+function clearPins(){root.select("g.pins").selectAll("*").remove()}
+// 正解した国に光の輪を広げる
+function pulseAt(a){
+  const xy=posOf(a);if(!xy)return;
+  for(let i=0;i<3;i++){
+    const c=root.select("g.rings").append("circle").attr("class","ring").attr("cx",xy[0]).attr("cy",xy[1]).attr("r",10/K).attr("stroke-width",2.5).style("transform-box","fill-box").style("transform-origin","center");
+    c.node().animate([{transform:"scale(1)",opacity:1},{transform:"scale(7)",opacity:0}],{duration:1300,delay:i*220,easing:"cubic-bezier(.2,.6,.3,1)",fill:"forwards"}).onfinish=()=>c.remove();
+  }
+  try{const pt=svg.node().createSVGPoint();pt.x=xy[0];pt.y=xy[1];const sp=pt.matrixTransform(root.node().getScreenCTM());FX.rays(sp.x,sp.y)}catch(e){}
 }
 function outName(f){const N=window.NAMES_OUT||{};return N[f.id]||N[f.properties.name]||f.properties.name}
 // 最初の表示：スマホでも世界が大きく見えるよう、高さに合わせて拡大
@@ -124,7 +186,9 @@ function homeT(){
 }
 function sizeMarkers(){
   root.selectAll("g.mk .dot").attr("r",Math.min(6,2.2*Math.sqrt(K))/K);
-  root.selectAll("g.mk .hit").attr("r",14/K);
+  root.selectAll("g.mk .hit").attr("r",9/K);
+  root.selectAll("g.pin circle").attr("r",5.5/K);
+  root.selectAll("g.pin text").attr("x",8/K).attr("y",4/K).attr("font-size",12/K).attr("stroke-width",3/K);
 }
 // 国名の配置：大きい国から順に置き、ほかの国名と重なるものは隠す
 let lblNodes=[],lblRaf=0;
@@ -185,7 +249,7 @@ function start(kind,m){
   if(!qs.length)return home();
   Object.assign(st,{playing:true,locked:false,qs,i:0,score:0,combo:0,max:0,news:0,res:[]});
   document.body.classList.remove("home");
-  hidePanels();$("next").hidden=false;$("hud").hidden=true;
+  hidePanels();$("next").hidden=false;$("hud").hidden=true;$("guessBar").hidden=false;
   $("qbar").hidden=false;$("qno").hidden=false;$("combo").hidden=false;
   showQ();
 }
@@ -195,7 +259,7 @@ function plateBox(label,p){
 // 問題の表示（シングルと対戦で共通）
 function renderQ(q){
   mode=q.m;
-  $("qbar").classList.toggle("plate",mode!=="flag");
+  $("qbar").classList.toggle("tall",mode!=="flag");
   $("qq").textContent=MODES[mode].q;
   const box=$("qimg");
   if(mode==="flag"){box.className="qimg";box.innerHTML=`<img class="flag" src="${flagURL(q.a)}" alt="この国旗はどこの国？">`}
@@ -204,17 +268,17 @@ function renderQ(q){
   else{box.className="qimg";box.innerHTML=plateBox("前",q.front)+plateBox("後ろ",q.v.r)}
 }
 function showQ(){
-  const q=st.qs[st.i];st.locked=false;clearMarks();
+  const q=st.qs[st.i];st.locked=false;clearMarks();clearSel();
   mode=q.m;
   $("ttl").textContent=st.kind==="daily"?"今日の5問":MODES[mode].name+(st.kind==="review"?"（復習）":"");
   renderQ(q);
   $("qno").textContent=`${st.i+1} / ${st.qs.length}`;
   $("combo").textContent=`${st.combo} コンボ`;
-  $("sheet").classList.remove("on");
+  $("sheet").classList.remove("on","good");
   requestAnimationFrame(()=>{draw()});
 }
-function answer(a,engName){
-  if(B&&B.on)return bAnswer(a);
+function answer(a,engName,fid){
+  if(B&&B.on)return bAnswer(a,fid);
   if(!st.playing||st.locked)return;
   st.locked=true;
   const q=st.qs[st.i];
@@ -266,8 +330,9 @@ function answer(a,engName){
   const yours=a?(byA.get(a)?.ja||engName||"収録外の国"):(engName?engName+"（収録外）":"収録外の国");
   $("ryours").textContent=ok?"":`あなたの答え：${yours}`;
   $("next").textContent=st.i+1>=st.qs.length?"結果を見る":"次へ";
-  $("sheet").classList.add("on");
-  focus(mode==="lang"?shown:q.a);
+  $("sheet").classList.add("on");$("sheet").classList.toggle("good",ok);
+  focus(shown); // 表示している国とズームする国をそろえる
+  if(ok)setTimeout(()=>pulseAt(shown),760);
   setTimeout(paint,50);
 }
 function next(){
@@ -292,13 +357,13 @@ function finish(){
   $("eCombo").textContent=st.max;$("eNew").textContent=st.news;$("eGot").textContent=`${store.col[mode].length}`;
   $("againBtn").textContent=st.kind==="daily"?"もう一回（記録は最初の1回）":"もう一回";
   $("againBtn").hidden=st.kind==="review"&&!weak(st.base).length;
-  $("qbar").hidden=true;$("end").hidden=false;
+  $("qbar").hidden=true;$("guessBar").hidden=true;$("end").hidden=false;
   requestAnimationFrame(()=>{draw()});
 }
 function hidePanels(){for(const id of ["menu","title","end","online","bend"])$(id).hidden=true}
 function toHome(panel){
-  st.playing=false;mode="flag";
-  hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
+  st.playing=false;mode="flag";leaveLobby();stopRematch();
+  hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("guessBar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
   $("ttl").textContent="国当てドリル";
   document.body.classList.add("home");
   renderTitle();
@@ -348,7 +413,7 @@ function confetti(big){
 
 // ===================== 対戦 =====================
 // 削り合いの早押し：持ち点100、1問10秒。先に正解した人が「残り秒数×連続ボーナス」をほかの全員に与える
-const HP0=100,QT=10,MISS=5,SHOW=3000,GRACE=700;
+const HP0=100,QT=10,MISS=5,SHOW=10000,GRACE=700;
 const CPUS=[{name:"CPU・やさしい",p:.55,mu:6.2},{name:"CPU・ふつう",p:.7,mu:4.8},{name:"CPU・つよい",p:.85,mu:3.4}];
 const EDS={mix:"まぜる",flag:"国旗",plate:"ナンバー",lang:"言葉"};
 let B=null;
@@ -374,7 +439,7 @@ const newPlayer=(name,extra)=>Object.assign({name,hp:HP0,streak:0,out:false},ext
 function battleUI(){
   st.playing=true;document.body.classList.remove("home");
   hidePanels();$("qno").hidden=true;$("combo").hidden=true;$("next").hidden=true;
-  $("hud").hidden=false;$("qbar").hidden=false;$("bSkip").hidden=true;
+  $("hud").hidden=false;$("qbar").hidden=false;$("bSkip").hidden=true;$("guessBar").hidden=false;
   FX.bgm(true);
 }
 // ---- ローカル対戦（CPU・ゴースト）----
@@ -389,8 +454,8 @@ function bClear(){for(const t of B.timers)clearTimeout(t);B.timers=[];clearInter
 function showQuestion(){
   const q=B.seq[B.k%B.seq.length];
   Object.assign(B,{q,qdone:false,locked:new Set(),cd:4});
-  clearMarks();renderQ(q);$("ttl").textContent=`${B.label}・第${B.k+1}問`;
-  $("sheet").classList.remove("on");$("btoast").textContent="";$("tbar").style.width="100%";
+  clearMarks();clearSel();clearPins();renderQ(q);$("ttl").textContent=`${B.label}・第${B.k+1}問`;
+  $("sheet").classList.remove("on","good");$("next").hidden=true;$("btoast").textContent="";$("tbar").style.width="100%";
   renderHud();
 }
 function bNext(){
@@ -416,19 +481,23 @@ function fxMiss(p){
   FX.popNum(chipEl(p),"−"+f2(MISS),"miss");
   if(p.me){FX.SFX.wrong();FX.shake($("app"));FX.flash()}else bToast(`${p.name} ミス −${f2(MISS)}pt`);
 }
-function bAnswer(a){
+function bAnswer(a,fid){
   const me=B.me;
   if(B.qdone||me.out||B.locked.has(me))return;
   const t=bEl();if(!(t>=0)||t>QT||(!B.rt&&!B.t0))return;
   const ok=setFor(B.q).has(a);
   B.rec[B.k]=Math.round(t*1000)*2+(ok?1:0);
-  if(B.rt)return rtSend(a,t,ok);
+  if(B.rt)return rtSend(a,t,ok,fid);
   if(ok)return bResolve(me,t);
   bMiss(me);if(a)mark(a,"wrong");
 }
 function bOpp(p,ok){
   if(!B||!B.on||B.qdone||p.out||B.locked.has(p))return;
   const t=bEl();
+  // 相手がえらんだ国を地図に出す（CPUのまちがいは、正解以外の国からえらぶ）
+  const set=setFor(B.q),ci=B.players.indexOf(p);
+  if(ok)addPin(p.name,[...set][0],null,PINC[ci%4],true);
+  else if(p.src&&p.src.cpu){const pool=C.filter(c=>!set.has(c.a));addPin(p.name,pool[Math.random()*pool.length|0].a,null,PINC[ci%4],false)}
   if(ok)return bResolve(p,t);
   bMiss(p);
 }
@@ -461,6 +530,7 @@ function bShow({win,t,dmg,mult,targets,penal,outs,allMiss}){
     head=`${win.me?"あなた":win.name}が ${f2(t)}秒で正解！`;
     sub=`ほかの全員に −${f2(dmg)}pt`+(mult>1?`（連続 ×${mult.toFixed(1)}）`:"");
     $("mark").textContent=win.me?"○":"×";$("mark").className="mark "+(win.me?"o":"x");
+    $("sheet").classList.toggle("good",!!win.me);setTimeout(()=>pulseAt(B.q.a),760);
     // 攻撃の演出：数字は当たったときに減らす
     targets.forEach(p=>{p.hp=Math.min(HP0,p.hp+dmg)});const outFlags=outs.map(p=>p.out);outs.forEach(p=>{p.out=false});
     renderHud();
@@ -488,15 +558,36 @@ function bShow({win,t,dmg,mult,targets,penal,outs,allMiss}){
   else tip=`${q.lang}：${q.expl}　正解：${[...set].map(x=>byA.get(x).ja).join("・")}`;
   $("rtip").textContent=tip;$("rmemo").hidden=true;$("rsame").textContent="";$("ryours").textContent="";
   $("sheet").classList.add("on");
+  $("next").hidden=false;$("next").disabled=false;$("next").textContent=B.rt?"次へ（全員が押すとスキップ）":"次へ";
   focus(q.a);setTimeout(paint,50);
+}
+// 解説のスキップ：ローカルはすぐ次へ。リアルタイムは、残っている全員が押したら次へ
+function bSkipPress(){
+  if(!B||!B.on||!B.qdone)return;
+  if(!B.rt){bClear();return bAfter()}
+  B.rt.ref.child(`sk/${B.k}/${B.rt.uid}`).set(1).catch(()=>{});
+  $("next").disabled=true;$("next").textContent="ほかの人を待っています…";
+}
+function quitBattle(){
+  if(!B||!B.on)return;
+  bClear();B.on=false;if(B.rt)rtStop();FX.bgm(false);st.playing=false;
+  $("sheet").classList.remove("on");$("hud").hidden=true;$("guessBar").hidden=true;
 }
 function bAfter(){
   const alive=B.players.filter(p=>!p.out);
   if(alive.length<=1)return bEnd(); // 自分が脱落しても、決着まで観戦できる
   B.k++;bNext();
 }
+// 体力バー：減った分は赤い残像が少し遅れて縮む
 function renderHud(){
-  $("hpRow").innerHTML=B.players.map(p=>`<div class="pc${p.me?" me":""}${p.out?" out":""}${p.streak>0&&!p.out?" aura a"+Math.min(p.streak,4):""}${p.gone?" gone":""}"><div class="nm2">${escH(p.me?"あなた":p.name)}${p.streak>0&&!p.out?`<span class="sk">×${(1+0.2*p.streak).toFixed(1)}</span>`:""}</div><div class="v">${p.out?"脱落":f2(p.hp)}</div><div class="gb"><i style="width:${p.hp/HP0*100}%"></i></div></div>`).join("");
+  const hpCls=h=>h<=25?"cr":h<=50?"lo":"";
+  $("hpRow").innerHTML=B.players.map(p=>{
+    const prev=p.shown==null?p.hp:p.shown;
+    return `<div class="pc${p.me?" me":""}${p.out?" out":""}${p.streak>0&&!p.out?" aura a"+Math.min(p.streak,4):""}${p.hp<prev-.001?" hit":""}"><div class="nm2">${escH(p.me?"あなた":p.name)}${p.streak>0&&!p.out?`<span class="sk">×${(1+0.2*p.streak).toFixed(1)}</span>`:""}</div><div class="v">${p.out?"脱落":f2(p.hp)}</div><div class="gb"><b style="width:${prev/HP0*100}%"></b><i class="${hpCls(prev)}" style="width:${prev/HP0*100}%"></i></div></div>`}).join("");
+  requestAnimationFrame(()=>{
+    const els=document.querySelectorAll("#hpRow .pc");
+    B.players.forEach((p,i)=>{const e=els[i];if(!e)return;const w=p.hp/HP0*100+"%";e.querySelector(".gb i").style.width=w;e.querySelector(".gb i").className=hpCls(p.hp);e.querySelector(".gb b").style.width=w;p.shown=p.hp});
+  });
 }
 function bEnd(){
   if(!B||!B.on)return;
@@ -509,16 +600,17 @@ function bEnd(){
   const last=me.out?me.outAt:B.k;
   const rec=[];for(let i=0;i<=last;i++)rec.push(B.rec[i]==null?null:B.rec[i]);
   const res={rank,n,q:last+1,hp:me.hp,rec:encRec(rec)};
-  $("ttl").textContent="国当てドリル";$("bSkip").hidden=true;
-  $("hud").hidden=true;$("qbar").hidden=true;hidePanels();$("bend").hidden=false;
+  $("ttl").textContent="国当てドリル";$("bSkip").hidden=true;$("guessBar").hidden=true;
+  $("hud").hidden=true;$("qbar").hidden=true;hidePanels();$("bend").hidden=false;$("bNote").textContent="";$("bAgain").disabled=false;
   const won=rank===1&&!me.out;
   $("bTitle").textContent=won?"勝利！":me.out&&alive.length===0?"相打ち":"結果";
   $("bRank").textContent=`${rank}位 / ${n}人`;
   $("bSub").textContent=me.out?`${last+1}問目で脱落`:`${B.k+1}問で決着・残り ${f2(me.hp)}pt`;
   $("bList").innerHTML=B.players.slice().sort((a,b)=>((b.out?b.outAt:1e9)-(a.out?a.outAt:1e9))||(b.hp-a.hp)).map(p=>`<div class="bl"><b>${escH(p.me?"あなた":p.name)}</b><span>${p.out?"脱落":f2(p.hp)+"pt"}</span></div>`).join("");
   if(won){FX.SFX.win();FX.big("WIN!","win",1800);confetti(true)}else FX.big(rank===1?"DRAW":"LOSE","lose",1500);
-  $("bAgain").onclick=B.again;$("bBack").onclick=B.back||menu;
+  $("bAgain").onclick=B.again;$("bAgain").textContent="もう一回";$("bBack").onclick=B.back||menu;
   $("bBack").textContent=B.backLabel||"メニューへ";
+  if(B.rt&&B.rt.mode==="friend")setupRematch(B.rt);
   requestAnimationFrame(()=>{draw()});
   if(B.onEnd)B.onEnd(res);
 }
@@ -558,7 +650,7 @@ function takeNick(){const v=($("nick")?.value||"").trim().slice(0,10);store.name
 let LOBBY=null; // ロビーで待っている間のつなぎ
 function leaveLobby(){if(!LOBBY)return;const L=LOBBY;LOBBY=null;clearInterval(L.tick);if(L.ref)L.ref.off();if(L.leave)L.leave()}
 function showOnline(title,html){
-  leaveLobby();
+  leaveLobby();stopRematch();$("guessBar").hidden=true;
   st.playing=false;hidePanels();$("online").hidden=false;$("qbar").hidden=true;$("hud").hidden=true;document.body.classList.add("home");FX.bgm(false);
   $("onTitle").textContent=title;$("onBody").innerHTML=html;
 }
@@ -673,7 +765,7 @@ async function rtStart(code,room,uid,db){
   const ref=db.ref("rt/"+code);
   const players=room.order.map(u=>newPlayer((room.players[u]||{}).name||"？",{id:u,me:u===uid}));
   const me=players.find(p=>p.me);
-  B={on:true,rt:{ref,uid,code,S:room.S,R:{},A:{},seen:{},resolving:-1,mode:room.mode},label:room.mode==="rand"?"誰かと":"フレンド戦",
+  B={on:true,rt:{ref,uid,code,S:room.S,R:{},A:{},seen:{},resolving:-1,mode:room.mode,host:room.host,ed:room.ed},label:room.mode==="rand"?"誰かと":"フレンド戦",
     seq:makeSeq(room.ed,room.seed),k:0,rec:[],timers:[],players,me,
     back:room.mode==="rand"?()=>openRand():()=>openFriend(),backLabel:"もどる",
     again:room.mode==="rand"?()=>{openRand();setTimeout(()=>$("findBtn").click(),0)}:()=>openFriend()};
@@ -686,18 +778,38 @@ async function rtStart(code,room,uid,db){
   const q0=rtQStart(0);
   [3,2,1].forEach(n=>{const at=q0-n*1000-srvNow();if(at>0)B.timers.push(setTimeout(()=>{FX.SFX.beep(false);FX.big(String(n),"cd",800)},at))});
   B.timers.push(setTimeout(()=>{FX.SFX.beep(true);FX.big("START","win",800);rtShowQ(0)},Math.max(0,q0-srvNow())));
-  R.ansCb=ref.child("ans").on("value",s=>{R.A=s.val()||{};rtOnAns()});
-  R.resCb=ref.child("res").on("value",s=>{const v=s.val()||{};R.R=v;rtCheckRes()});
+  R.SK={};R.G={};
+  ref.child("ans").on("value",s=>{R.A=s.val()||{};rtOnAns()});
+  ref.child("res").on("value",s=>{R.R=s.val()||{};rtCheckRes()});
+  ref.child("sk").on("value",s=>{R.SK=s.val()||{};rtCheckSkip()});
+  ref.child("go").on("value",s=>{R.G=s.val()||{};rtReschedule()});
 }
-function rtStop(){if(B&&B.rt){B.rt.ref.child("ans").off();B.rt.ref.child("res").off()}}
+function rtStop(){if(B&&B.rt){clearTimeout(B.rt.nextT);for(const c of ["ans","res","sk","go"])B.rt.ref.child(c).off()}}
+// k問目の始まりの時刻（全員で同じになるように、結果とスキップの記録から計算する）
 function rtQStart(k){
-  const R=B.rt.R;let t=B.rt.S+3500;
-  for(let i=0;i<k;i++){const r=R[i];if(!r)return Infinity;t+=Math.min(r.t,QT*1000)+GRACE+SHOW}
+  const R=B.rt.R,G=B.rt.G||{};let t=B.rt.S+3500;
+  for(let i=0;i<k;i++){
+    const r=R[i];if(!r)return Infinity;
+    const end=t+Math.min(r.t,QT*1000),def=end+GRACE+SHOW,g=G[i];
+    t=(g!=null&&g>=end&&g<def)?Math.max(g+600,end+GRACE):def;
+  }
   return t;
+}
+function rtReschedule(){
+  if(!B||!B.on||!B.rt||!B.qdone||B.rt.nextFor!==B.k)return;
+  clearTimeout(B.rt.nextT);const k=B.k,next=rtQStart(k+1);
+  B.rt.nextT=setTimeout(()=>rtShowQ(k+1),Math.max(0,next-srvNow()));
+}
+function rtCheckSkip(){
+  if(!B||!B.on||!B.rt||!B.qdone)return;
+  const k=B.k,sk=B.rt.SK[k]||{},alive=B.players.filter(p=>!p.out);
+  const n=alive.filter(p=>sk[p.id]).length;
+  if(!$("next").hidden&&$("next").disabled)$("next").textContent=`ほかの人を待っています…（${n}/${alive.length}）`;
+  if(alive.length&&n>=alive.length&&!(B.rt.G||{})[k])B.rt.ref.child("go/"+k).transaction(cur=>cur===null?srvNow():undefined).catch(()=>{});
 }
 function rtShowQ(k){
   if(!B||!B.on||!B.rt)return;
-  bClear();B.k=k;B.qs=rtQStart(k);
+  bClear();clearTimeout(B.rt.nextT);B.rt.nextFor=-1;B.k=k;B.qs=rtQStart(k);
   // 結果からHPを計算し直す（通信の遅れによるずれを直す）
   rtRecompute(k-1);
   showQuestion();$("qimg").style.visibility="";
@@ -711,9 +823,9 @@ function rtValid(k){ // その問題で有効な回答（10秒以内）
   for(const p of B.players){const v=a[p.id];if(v&&v.t>=0&&v.t<=QT*1000)out[p.id]=v}
   return out;
 }
-function rtSend(a,t,ok){
+function rtSend(a,t,ok,fid){
   const me=B.me;B.locked.add(me);
-  B.rt.ref.child(`ans/${B.k}/${B.rt.uid}`).set({t:Math.round(t*1000),ok:ok?1:0}).catch(()=>{});
+  B.rt.ref.child(`ans/${B.k}/${B.rt.uid}`).set({t:Math.round(t*1000),ok:ok?1:0,a:a||"",f:fid!=null?String(fid):""}).catch(()=>{});
   if(ok){FX.SFX.tap();bToast("判定中…")}
   else{me.hp=Math.max(0,me.hp-MISS);me.streak=0;renderHud();fxMiss(me);if(a)mark(a,"wrong")}
 }
@@ -724,6 +836,7 @@ function rtOnAns(){
     const a=v[p.id];if(!a||seen[p.id])continue;seen[p.id]=1;
     if(p.me)continue;
     B.locked.add(p);
+    addPin(p.name,a.a||null,a.f||null,PINC[B.players.indexOf(p)%4],!!a.ok); // 相手がえらんだ国をすぐ表示
     if(!a.ok){p.hp=Math.max(0,p.hp-MISS);p.streak=0;renderHud();fxMiss(p)}
   }
 }
@@ -762,8 +875,10 @@ function rtCheckRes(){
   bShow({win,t,dmg,mult,targets,penal,outs,allMiss:!win&&r.t<QT*1000});
   const alive=B.players.filter(p=>!p.out);
   if(alive.length<=1){B.timers.push(setTimeout(bEnd,SHOW));return}
+  B.rt.nextFor=k;
   const next=rtQStart(k+1);
-  B.timers.push(setTimeout(()=>rtShowQ(k+1),Math.max(0,next-srvNow())));
+  clearTimeout(B.rt.nextT);B.rt.nextT=setTimeout(()=>rtShowQ(k+1),Math.max(0,next-srvNow()));
+  rtCheckSkip();
 }
 // 0問目から k 問目までの結果で、全員のHPを計算する
 function rtRecompute(k){
@@ -778,6 +893,29 @@ function rtRecompute(k){
     else for(const p of alive){const v=a[p.id];if(!v||v.t>QT*1000){p.hp=Math.max(0,p.hp-MISS);p.streak=0}}
     for(const p of alive)if(p.hp<=0){p.out=true;p.outAt=i}
   }
+}
+
+// ---- 再戦：ホストが押すと新しい部屋を作り、ほかの人も自動でその部屋に移る ----
+let REM=null;
+function stopRematch(){if(REM){REM.off();REM=null}}
+function setupRematch(R){
+  stopRematch();
+  const ref=R.ref,host=R.host===R.uid;
+  $("bAgain").textContent=host?"再戦（全員で新しい部屋へ）":"ホストの再戦を待っています…";
+  $("bAgain").disabled=!host;
+  $("bNote").textContent=host?"":"ホストが再戦を押すと、自動で新しい部屋に移ります";
+  $("bAgain").onclick=async()=>{
+    if(!host)return;$("bAgain").disabled=true;
+    try{const {db,uid}=await fb();
+      let code;for(let i=0;i<5;i++){code=newCode();if(!(await db.ref("rt/"+code).once("value")).exists())break}
+      await db.ref("rt/"+code).set({host:uid,ed:R.ed,seed:newSeed(),mode:"friend",state:"lobby",created:TS(),players:{[uid]:{name:store.name,j:TS()}}});
+      await ref.child("next").set(code);
+      stopRematch();openLobby(code);
+    }catch(e){$("bNote").textContent=fbErr(e);$("bAgain").disabled=false}
+  };
+  const nref=ref.child("next");
+  nref.on("value",s=>{const c=s.val();if(c&&!host&&!$("bend").hidden){stopRematch();joinRoom(c)}});
+  REM={off:()=>nref.off()};
 }
 
 // ---- 誰かと：最大4人そろうまで30秒待つ。2人以上でスタート、いなければゴースト ----
@@ -832,7 +970,14 @@ $("goRand").onclick=()=>openRand();
 document.querySelectorAll(".ed[data-mode]").forEach(b=>b.onclick=()=>start("normal",b.dataset.mode));
 document.querySelectorAll(".rv").forEach(b=>b.onclick=()=>start("review",b.dataset.mode));
 $("dailyBtn").onclick=()=>start("daily");
-$("againBtn").onclick=()=>start();$("homeBtn").onclick=home;$("next").onclick=next;
+$("againBtn").onclick=()=>start();$("homeBtn").onclick=home;
+$("next").onclick=()=>{if(B&&B.on)return bSkipPress();next()};
+$("guessBtn").onclick=doGuess;
+addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("guessBar").hidden&&sel)doGuess()});
+// トップへもどる（対戦中は確認する）
+$("homeTop").onclick=()=>{if(B&&B.on){$("confirm").hidden=false;return}menu()};
+$("cfNo").onclick=()=>{$("confirm").hidden=true};
+$("cfYes").onclick=()=>{$("confirm").hidden=true;quitBattle();menu()};
 $("copyBtn").onclick=()=>{
   const t=$("shareTxt").textContent;
   Promise.resolve().then(()=>navigator.clipboard.writeText(t)).then(()=>{$("copyBtn").textContent="コピーしました"},()=>{$("copyBtn").textContent="コピーできませんでした。上の文字を長押ししてコピーしてください"});
@@ -844,6 +989,7 @@ let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(f
 
 renderTitle();
 fetch("countries-50m.json").then(r=>r.json()).then(topo=>{
+  coastMesh=topojson.mesh(topo,topo.objects.countries,(a,b)=>a===b);
   feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
   for(const f of feats){const a=byNum.get(f.id);if(a)featByA.set(a,f)}
   $("load").remove();draw();

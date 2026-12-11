@@ -1,0 +1,71 @@
+{
+  "rules": {
+    "rt": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && $code.length === 5) || (data.child('host').val() === auth.uid && !newData.exists()))",
+        "state": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid"
+        },
+        "order": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid"
+        },
+        "S": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid",
+            ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 10)"
+          }
+        },
+        "ans": {
+          "$k": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid && !data.exists()",
+              ".validate": "newData.hasChildren(['t', 'ok']) && newData.child('t').isNumber()"
+            }
+          }
+        },
+        "res": {
+          "$k": {
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.hasChildren(['w', 't'])"
+          }
+        },
+        "next": {
+          ".write": "auth != null && data.parent().child('host').val() === auth.uid"
+        },
+        "sk": {
+          "$k": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid"
+            }
+          }
+        },
+        "go": {
+          "$k": {
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "mm": {
+      "open": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "ghosts": {
+      ".read": "auth != null",
+      ".indexOn": [
+        "ts"
+      ],
+      "$g": {
+        ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['name', 'seed', 'rec', 'ts', 'uid']) && newData.child('name').isString() && newData.child('name').val().length <= 10 && newData.child('rec').isString() && newData.child('rec').val().length <= 4000"
+      }
+    }
+  }
+}
