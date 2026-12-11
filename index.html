@@ -60,6 +60,7 @@ button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
     <div class="t" id="ttl">国当てドリル</div>
     <span class="pill" id="qno" hidden>1 / 10</span>
     <span class="pill combo" id="combo" hidden>0 コンボ</span>
+    <button class="mute" id="muteBtn">音 ON</button>
   </div>
   <div class="hud" id="hud" hidden><div class="hp" id="hpRow"></div><div class="tbar"><i id="tbar"></i></div><div class="btoast" id="btoast"></div><button class="bskip" id="bSkip" hidden>観戦中・結果へ</button></div>
   <div class="qbar" id="qbar" hidden>
@@ -160,6 +161,24 @@ body.home .panel{inset:56px 0 0 0;align-items:center}
 .pc .sk{color:#e0a800;font-weight:800;margin-left:4px}
 .tbar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:5px}.tbar i{display:block;height:100%;background:var(--ok);width:100%}
 .bskip{position:absolute;right:8px;top:calc(100% + 6px);min-height:34px;padding:0 12px;background:#10222e;color:#fff;font-size:13px;font-weight:800;z-index:3}
+.mute{min-height:32px;padding:0 10px;border-radius:99px;background:var(--line);color:var(--ink);font-size:13px;font-weight:800;white-space:nowrap}.mute.off{opacity:.55}
+#fxl{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+.fx-bolt{position:fixed;width:18px;height:18px;border-radius:50%;box-shadow:0 0 14px 6px currentColor,0 0 4px 2px #fff inset;color:#ffd23f}
+.fx-spark{position:fixed;width:7px;height:7px;border-radius:2px}
+.fx-num{position:fixed;font:800 22px/1 "M PLUS Rounded 1c",sans-serif;color:#ff4d3d;text-shadow:0 2px 0 #fff,0 0 8px #fff;white-space:nowrap}
+.fx-num.miss{color:#ff8a3d;font-size:18px}
+.fx-flash{position:fixed;inset:0}
+.fx-big{position:fixed;left:50%;top:45%;font:800 clamp(54px,18vw,110px)/1 "M PLUS Rounded 1c",sans-serif;color:#fff;-webkit-text-stroke:3px #10222e;text-shadow:0 6px 0 #10222e;white-space:nowrap}
+.fx-big.cd{font-size:clamp(70px,24vw,130px);color:#ffd23f;top:55%}
+.fx-big.ko{color:#ff4d3d;font-size:clamp(40px,12vw,80px)}
+.fx-big.win{color:#ffd23f}
+.fx-big.lose{color:#9fb2bd}
+.pc.aura{box-shadow:0 0 0 2px #ff9f1c,0 0 12px 2px #ff9f1c;animation:aura 1s ease-in-out infinite}
+.pc.aura.a2{box-shadow:0 0 0 2px #ff6b1c,0 0 16px 4px #ff6b1c}
+.pc.aura.a3{box-shadow:0 0 0 3px #ff3d1c,0 0 22px 6px #ff3d1c}
+.pc.aura.a4{box-shadow:0 0 0 3px #ff1c6b,0 0 28px 9px #ff1c6b}
+@keyframes aura{50%{filter:brightness(1.18)}}
+.tbar i.hurry{background:var(--ng)}
 .btoast{position:absolute;left:0;right:0;top:100%;text-align:center;font-weight:800;color:var(--ng);font-size:15px;pointer-events:none;text-shadow:0 1px 3px #fff8}
 .pcard{width:100%;max-width:460px;max-height:calc(100dvh - 90px);overflow:auto;background:var(--card);border-radius:22px;padding:20px;box-shadow:0 10px 40px #0006}
 .pcard h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}
@@ -254,6 +273,7 @@ body.home .panel{inset:56px 0 0 0;align-items:center}
 <script src="plates.js"></script>
 <script src="plate-draw.js"></script>
 <script src="names-out.js"></script>
+<script src="fx.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
