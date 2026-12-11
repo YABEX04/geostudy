@@ -74,7 +74,18 @@ function dedeen(at=0){
     noise(.04,{vol:.4*v,at:a,from:4000,to:1500,q:.6});noise(L?.9:.25,{vol:.4*v,at:a,from:1500,to:50,q:.5,type:"lowpass"})});
   noise(2.6,{vol:.06,at:at+.75,from:700,to:40,q:.3,type:"lowpass"});
 }
-function hitSound(n){if(n>=5)return dedeen();den(n)}
+// 素材の音（se/den.mp3・se/dedeen.mp3）。読めないときは上の合成音を鳴らす
+const SMP={};
+function loadSmp(name){if(SMP[name])return SMP[name];const c=ac();if(!c)return null;
+  const s=SMP[name]={};s.p=fetch("se/"+name+".mp3").then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,ng)=>c.decodeAudioData(b,ok,ng))).then(buf=>(s.buf=buf)).catch(()=>{s.bad=1});return s}
+function playSmp(name,rate){const c=ac();if(!c)return true;if(muted)return true;const s=loadSmp(name);if(!s||s.bad)return false;
+  const go=buf=>{const src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=rate||1;src.connect(master);src.start()};
+  if(s.buf)go(s.buf);else s.p.then(b=>{if(b)go(b)});return true}
+addEventListener("pointerdown",()=>{if(ac()){loadSmp("den");loadSmp("dedeen")}},{once:true,passive:true});
+function hitSound(n){
+  if(n>=5){if(!playSmp("dedeen"))dedeen();return}
+  if(!playSmp("den",Math.pow(2,(Math.max(1,n)-1)*2/12)))den(n); // 1〜4連続で全音ずつ高く
+}
 // 銃声
 function gun(at=0){noise(.09,{vol:.7,at,from:5000,to:900,q:.4});noise(.35,{vol:.35,at,from:1500,to:80,q:.5,type:"lowpass"});tone(90,.25,{type:"sine",vol:.5,at,slide:.4,attack:.001});noise(.03,{vol:.4,at,from:10000,to:8000,type:"highpass"})}
 const SFX={
