@@ -109,13 +109,13 @@ button:disabled{opacity:.45;cursor:default}
 .sphere{fill:url(#seaG);stroke:rgba(217,182,106,.25);stroke-width:1;vector-effect:non-scaling-stroke}
 .grat{fill:none;stroke:rgba(217,182,106,.10);stroke-width:.6;stroke-dasharray:2 4;vector-effect:non-scaling-stroke;pointer-events:none}
 
-.c{fill:#3a4a6a;stroke:rgba(190,210,240,.28);stroke-width:.5;vector-effect:non-scaling-stroke;transition:fill .25s}
+.c{fill:#3a4a6a;stroke:rgba(190,210,240,.28);stroke-width:calc(.5px * var(--iz,1));transition:fill .25s}
 .c:hover{fill:#46597d}
 .c.out{fill:#1c2638;stroke:rgba(190,210,240,.12)}
 .c.got{fill:#2b6f6a}
-.c.sel{fill:#5d7aa8;stroke:var(--gold2);stroke-width:1.6}
-.c.right{fill:var(--gold);stroke:#fff3cf;stroke-width:2.4}
-.c.wrong{fill:#a8323d;stroke:#ff9a9d;stroke-width:1.2}
+.c.sel{fill:#5d7aa8;stroke:var(--gold2);stroke-width:calc(1.6px * var(--iz,1))}
+.c.right{fill:var(--gold);stroke:#fff3cf;stroke-width:calc(2.4px * var(--iz,1))}
+.c.wrong{fill:#a8323d;stroke:#ff9a9d;stroke-width:calc(1.2px * var(--iz,1))}
 .coast{fill:none;stroke:rgba(120,190,255,.16);stroke-width:3;vector-effect:non-scaling-stroke;;pointer-events:none}
 .mk .dot{fill:#0c1626;stroke:var(--gold2);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .mk.got .dot{fill:var(--got)}
@@ -273,6 +273,24 @@ body.home .panel{inset:52px 0 0 0;align-items:center}
 .fx-big.ko{color:#ff5a5f;font-size:clamp(40px,12vw,78px);text-shadow:0 0 30px rgba(255,60,70,.9)}
 .fx-big.win{color:var(--gold2);text-shadow:0 0 40px var(--gold),0 0 80px rgba(217,182,106,.6)}
 .fx-big.lose{color:#93a0b6}
+.fx-shock{position:fixed;width:min(80vw,420px);aspect-ratio:1;border-radius:50%;border:6px solid #f6d98c;pointer-events:none;box-shadow:0 0 24px rgba(246,217,140,.6),inset 0 0 24px rgba(246,217,140,.4)}
+.fx-star{position:fixed;line-height:1;pointer-events:none;text-shadow:0 0 8px currentColor}
+.fx-pillar{position:fixed;top:0;width:70px;pointer-events:none;transform-origin:50% 100%;background:linear-gradient(90deg,transparent,rgba(255,236,170,.25) 25%,rgba(255,250,225,.95) 50%,rgba(255,236,170,.25) 75%,transparent),linear-gradient(0deg,rgba(255,255,255,.9),rgba(246,217,140,.4) 40%,transparent);background-blend-mode:screen;-webkit-mask:linear-gradient(0deg,#000 70%,transparent);mask:linear-gradient(0deg,#000 70%,transparent)}
+.fx-shard{position:fixed;border-radius:1px;pointer-events:none;box-shadow:0 0 6px currentColor}
+.fx-edge{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 60px 10px rgba(255,70,70,.75)}
+.fx-big.streak{font-size:clamp(44px,14vw,92px);font-style:italic;background:linear-gradient(180deg,#fffbe8 10%,#ffd23f 50%,#ff8a2a 90%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px rgba(90,40,0,.6);text-shadow:none;filter:drop-shadow(0 0 18px rgba(255,170,60,.9))}
+.fx-big.streak.ace{font-size:clamp(52px,17vw,110px);-webkit-text-stroke:2px rgba(120,20,0,.7)}
+.fx-big.go{color:#fff;font-style:italic;font-size:clamp(80px,26vw,150px);text-shadow:0 0 30px #ffd23f,0 0 70px rgba(255,170,60,.8)}
+.fx-big.cd{-webkit-text-stroke:2px rgba(90,60,0,.5)}
+.fx-big.cd.hurry{color:#ff6b6f;text-shadow:0 0 40px rgba(255,60,70,.9)}
+#fxFire{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity .4s}
+#fxFire::before,#fxFire::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(255,110,30,.75),rgba(255,170,40,.25) 9%,transparent 18%),linear-gradient(180deg,rgba(255,140,40,.45),transparent 10%),linear-gradient(90deg,rgba(255,120,30,.5),transparent 8%),linear-gradient(270deg,rgba(255,120,30,.5),transparent 8%);animation:fire1 .45s ease-in-out infinite alternate}
+#fxFire::after{animation:fire2 .7s ease-in-out infinite alternate;transform-origin:50% 100%}
+#fxFire.lv1{opacity:.35}#fxFire.lv2{opacity:.55}#fxFire.lv3{opacity:.8}#fxFire.lv4{opacity:1}
+#fxFire.lv4::before{background:linear-gradient(0deg,rgba(255,60,20,.9),rgba(255,180,40,.35) 12%,transparent 24%),linear-gradient(180deg,rgba(255,120,40,.6),transparent 14%),linear-gradient(90deg,rgba(255,90,30,.7),transparent 11%),linear-gradient(270deg,rgba(255,90,30,.7),transparent 11%)}
+@keyframes fire1{from{opacity:.55}to{opacity:1}}
+@keyframes fire2{from{opacity:.2;transform:scaleY(1)}to{opacity:.7;transform:scaleY(1.04)}}
+@media (prefers-reduced-motion:reduce){#fxFire::before,#fxFire::after{animation:none}}
 .fx-ray{position:fixed;width:2px;height:120px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(246,217,140,.9),transparent)}
 </style>
 <div class="panel" id="menu">

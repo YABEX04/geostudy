@@ -73,7 +73,33 @@ const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 let mode="flag";
 const svg=d3.select("#map"),root=svg.append("g");
 let feats=[],featByA=new Map(),proj,path,W=0,H=0,K=1,coastMesh=null;
-const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{root.attr("transform",e.transform);K=e.transform.k;sizeMarkers();sizeLabels()});
+// 動かしている間は位置だけ変える。指を離したら線の太さ・国名・地図の細かさ・画面外の国を整える
+let zEndT=0;
+const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{root.attr("transform",e.transform);K=e.transform.k}).on("end",()=>{clearTimeout(zEndT);zEndT=setTimeout(settle,30)});
+function settle(){
+  const t=d3.zoomTransform(svg.node());K=t.k;
+  root.style("--iz",1/K);
+  setLOD(K<2.2?0:1);cull(t);sizeMarkers();placeLabels();
+  root.select(".grat").style("display",K>=3?"none":null); // 経緯線は拡大時にとても重くなるので隠す
+}
+// 地図の細かさ：0＝粗い（世界全体）、1＝細かい（拡大時）
+let LOD=-1;
+function setLOD(l){if(l===LOD)return;LOD=l;for(const n of landNodes)n.setAttribute("d",l?n.__hi:n.__lo)}
+// 画面の外の国は描かない（大きく拡大したときだけ）
+function cull(t){
+  const mw=W/t.k,mh=H/t.k; // 動かしても切れないよう、画面1枚分の余白をとる
+  const x0=-t.x/t.k-mw,y0=-t.y/t.k-mh,x1=(W-t.x)/t.k+mw,y1=(H-t.y)/t.k+mh,on=t.k>=2.2;
+  for(const n of landNodes){const b=n.__bb,vis=!on||!(b[1][0]<x0||b[0][0]>x1||b[1][1]<y0||b[0][1]>y1);if(vis!==n.__vis){n.__vis=vis;n.style.display=vis?"":"none"}}
+}
+// 点をまびいて粗い地図を作る（画面上で tol ピクセルより近い点は省く）
+function thinPath(tol){
+  const t2=tol*tol;
+  return d3.geoPath({stream:s=>proj.stream({
+    point(x,y){if(this.f||(x-this.x)*(x-this.x)+(y-this.y)*(y-this.y)>=t2){this.f=0;this.x=x;this.y=y;s.point(x,y)}},
+    lineStart(){this.f=1;s.lineStart()},lineEnd(){s.lineEnd()},
+    polygonStart(){s.polygonStart()},polygonEnd(){s.polygonEnd()},sphere(){s.sphere()}})});
+}
+let landNodes=[];
 svg.call(zoom).on("dblclick.zoom",null);
 
 let st={playing:false,locked:false,kind:"normal",base:"flag",qs:[],i:0,score:0,combo:0,max:0,news:0,res:[]};
@@ -96,10 +122,13 @@ function draw(){
   root.append("path").attr("class","sphere").attr("d",path({type:"Sphere"}));
   root.append("path").attr("class","grat").attr("d",path(d3.geoGraticule10()));
   if(false&&coastMesh)root.append("path").attr("class","coast").attr("d",path(coastMesh));
-  root.append("g").attr("class","land").selectAll("path.c").data(feats).join("path")
+  const lo=thinPath(0.9);
+  landNodes=root.append("g").attr("class","land").selectAll("path.c").data(feats).join("path")
     .attr("class",f=>byNum.get(f.id)?"c":"c out")
-    .attr("d",path).attr("data-a",f=>byNum.get(f.id)||"").attr("data-f",f=>f.id||f.properties.name)
-    .on("click",(e,f)=>pick(byNum.get(f.id)||null,outName(f),f.id||f.properties.name));
+    .each(function(f){this.__hi=path(f);this.__lo=lo(f)||this.__hi;this.__bb=path.bounds(f);this.__vis=true})
+    .attr("data-a",f=>byNum.get(f.id)||"").attr("data-f",f=>f.id||f.properties.name)
+    .on("click",(e,f)=>pick(byNum.get(f.id)||null,outName(f),f.id||f.properties.name)).nodes();
+  LOD=-1;
   const mk=C.filter(c=>TINY.has(c.a)).map(c=>{
     const f=featByA.get(c.a);
     const p=PTS[c.a]||d3.geoCentroid(f?largestPart(f):null);
@@ -128,7 +157,7 @@ function draw(){
     .attr("text-anchor",d=>d.tiny?"start":"middle").text(d=>d.name).nodes();
   svg.call(zoom.translateExtent([[-W*.3,-H*.3],[W*1.3,H*1.3]]).extent([[0,0],[W,H]]));
   svg.call(zoom.transform,homeT());
-  paint();placeLabels();
+  paint();settle();
 }
 // 海の波模様・陸のグラデーション・光の効果
 function mapDefs(){
@@ -176,7 +205,7 @@ function pulseAt(a){
     const c=root.select("g.rings").append("circle").attr("class","ring").attr("cx",xy[0]).attr("cy",xy[1]).attr("r",10/K).attr("stroke-width",2.5).style("transform-box","fill-box").style("transform-origin","center");
     c.node().animate([{transform:"scale(1)",opacity:1},{transform:"scale(7)",opacity:0}],{duration:1300,delay:i*220,easing:"cubic-bezier(.2,.6,.3,1)",fill:"forwards"}).onfinish=()=>c.remove();
   }
-  try{const pt=svg.node().createSVGPoint();pt.x=xy[0];pt.y=xy[1];const sp=pt.matrixTransform(root.node().getScreenCTM());FX.rays(sp.x,sp.y)}catch(e){}
+  try{const pt=svg.node().createSVGPoint();pt.x=xy[0];pt.y=xy[1];const sp=pt.matrixTransform(root.node().getScreenCTM());FX.rays(sp.x,sp.y);FX.pillar(sp.x,sp.y);FX.stars(sp.x,sp.y,14)}catch(e){}
 }
 function outName(f){const N=window.NAMES_OUT||{};return N[f.id]||N[f.properties.name]||f.properties.name}
 // 最初の表示：スマホでも世界が大きく見えるよう、高さに合わせて拡大
@@ -196,10 +225,11 @@ function sizeMarkers(){
 let lblNodes=[],lblRaf=0;
 function sizeLabels(){if(!lblRaf)lblRaf=requestAnimationFrame(()=>{lblRaf=0;placeLabels()})}
 function placeLabels(){
-  const fs=12/K,pad=fs*0.25,boxes=[];
+  const fs=12/K,pad=fs*0.25,boxes=[],t=d3.zoomTransform(svg.node());
+  const vx0=-t.x/t.k-60/K,vy0=-t.y/t.k-30/K,vx1=(W-t.x)/t.k+60/K,vy1=(H-t.y)/t.k+30/K; // 画面の外の国名は出さない
   for(const n of lblNodes){
     const d=n.__data__;
-    let show=d.tiny?K>=10:d.area*K*K>2200;
+    let show=(d.tiny?K>=10:d.area*K*K>2200)&&d.xy[0]>vx0&&d.xy[0]<vx1&&d.xy[1]>vy0&&d.xy[1]<vy1;
     const w=d.name.length*fs*0.95,x=d.tiny?d.xy[0]+8/K:d.xy[0],y=d.xy[1]+4/K;
     const b=[d.tiny?x:x-w/2,y-fs,d.tiny?x+w:x+w/2,y+fs*0.2];
     if(show&&boxes.some(o=>b[0]<o[2]+pad&&b[2]>o[0]-pad&&b[1]<o[3]+pad&&b[3]>o[1]-pad))show=false;
@@ -296,17 +326,18 @@ function answer(a,engName,fid){
     if(!store.col[mode].includes(a)){store.col[mode].push(a);isNew=true;st.news++}
     if(st.kind==="review")delete store.miss[mode][missKey(q)]; // 復習で正解したら苦手リストから外す
     const cb=$("combo");cb.classList.remove("bump");void cb.offsetWidth;cb.classList.add("bump");
-    FX.SFX.correct(st.combo-1);
+    FX.SFX.correct(st.combo-1);FX.flash("rgba(255,225,140,.4)");
+    if(st.combo>=2)setTimeout(()=>streakFx(st.combo),550);
     if(st.combo===5||st.combo===10)confetti(st.combo===10);
   }else{
     st.combo=0;if(a)mark(a,"wrong");
-    FX.SFX.wrong();
+    FX.SFX.wrong();FX.flash();FX.shake($("app"),1.2);
     store.miss[mode][missKey(q)]=(store.miss[mode][missKey(q)]||0)+1;
   }
   if(st.kind==="normal"){const b=store.best[mode];b.combo=Math.max(b.combo,st.max)}
   PF.combo=Math.max(PF.combo,st.max);
   save();
-  $("combo").textContent=`${st.combo} コンボ`;
+  $("combo").textContent=`${st.combo} コンボ`;FX.level(st.combo);
   const c=byA.get(shown);
   $("mark").textContent=ok?"○":"×";$("mark").className="mark "+(ok?"o":"x");
   $("rflag").src=flagURL(shown);
@@ -366,7 +397,7 @@ function finish(){
 }
 function hidePanels(){for(const id of ["menu","title","end","online","bend"])$(id).hidden=true}
 function toHome(panel){
-  st.playing=false;mode="flag";leaveLobby();stopRematch();
+  st.playing=false;mode="flag";leaveLobby();stopRematch();FX.level(0);
   hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("guessBar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
   $("ttl").textContent="国当てドリル";
   document.body.classList.add("home");
@@ -440,7 +471,7 @@ function confetti(big){
 // 削り合いの早押し：持ち点100、1問10秒。先に正解した人が「残り秒数×連続ボーナス」をほかの全員に与える
 const HP0=100,QT=10,MISS=5,SHOW=10000,GRACE=700;
 const CPUS=[{name:"CPU・やさしい",p:.55,mu:6.2},{name:"CPU・ふつう",p:.7,mu:4.8},{name:"CPU・つよい",p:.85,mu:3.4}];
-const EDS={mix:"まぜる",flag:"国旗",plate:"ナンバー",lang:"言葉"};
+const EDS={flag:"国旗",lang:"文字",plate:"ナンバー",mix:"ミックス"};
 let B=null;
 const f2=n=>n.toFixed(2);
 function poolFor(ed){return ed==="flag"?FQ:ed==="plate"?PQ:ed==="lang"?LQ:FQ.concat(PQ,LQ)}
@@ -474,7 +505,7 @@ async function startBattle(cfg){
   const me=newPlayer(store.name||"あなた",{me:true});
   B=Object.assign({},cfg,{on:true,k:0,seq:makeSeq(cfg.ed,cfg.seed),rec:[],timers:[],me,
     players:[me].concat(cfg.opps.slice(0,3).map(o=>newPlayer(o.name,{src:o})))});
-  battleUI();bNext();
+  battleUI();showQuestion();bCountIn();B.timers.push(setTimeout(bNext,CD));
 }
 function bClear(){for(const t of B.timers)clearTimeout(t);B.timers=[];clearInterval(B.tick)}
 function showQuestion(){
@@ -485,7 +516,7 @@ function showQuestion(){
   renderHud();
 }
 function bNext(){
-  bClear();showQuestion();
+  bClear();showQuestion();$("qimg").style.visibility="";goFx();
   requestAnimationFrame(()=>{draw();
     B.t0=performance.now();
     for(const p of B.players){if(p.me||p.out)continue;const ev=oppEv(p);if(ev)B.timers.push(setTimeout(()=>bOpp(p,ev.ok),ev.t*1000))}
@@ -498,7 +529,9 @@ function bTick(){
   $("tbar").style.width=Math.max(0,Math.min(1,1-e/QT))*100+"%";
   $("tbar").classList.toggle("hurry",e>=QT-3);
   const r=Math.ceil(QT-e);
-  if(e>=0&&r<=3&&r>0&&r<B.cd&&!B.qdone){B.cd=r;FX.SFX.beep(r===1);FX.big(String(r),"cd",650)}
+  if(e>=0&&r<=3&&r>0&&r<B.cd&&!B.qdone){B.cd=r;FX.SFX.beep(r===1);FX.big(String(r),"cd hurry",650);FX.edgePulse()}
+  // 時間切れ：最後にえらんでいた国で自動的にGUESS
+  if(e>=QT&&sel&&!B.qdone&&!B.me.out&&!B.locked.has(B.me)){const s=sel;clearSel();bAnswer(s.a,s.fid,QT)}
   if(B.rt)return rtTick(e);
   if(e>=QT)bTimeUp();
 }
@@ -507,10 +540,10 @@ function fxMiss(p){
   FX.popNum(chipEl(p),"−"+f2(MISS),"miss");
   if(p.me){FX.SFX.wrong();FX.shake($("app"));FX.flash()}else bToast(`${p.name} ミス −${f2(MISS)}pt`);
 }
-function bAnswer(a,fid){
+function bAnswer(a,fid,tf){
   const me=B.me;
   if(B.qdone||me.out||B.locked.has(me))return;
-  const t=bEl();if(!(t>=0)||t>QT||(!B.rt&&!B.t0))return;
+  const t=tf!=null?tf:bEl();if(!(t>=0)||t>QT||(!B.rt&&!B.t0))return;
   const ok=setFor(B.q).has(a);
   B.rec[B.k]=Math.round(t*1000)*2+(ok?1:0);
   recAns(B.q.a,ok);save();
@@ -561,21 +594,22 @@ function bShow({win,t,dmg,mult,targets,penal,outs,allMiss}){
     // 攻撃の演出：数字は当たったときに減らす
     targets.forEach(p=>{p.hp=Math.min(HP0,p.hp+dmg)});const outFlags=outs.map(p=>p.out);outs.forEach(p=>{p.out=false});
     renderHud();
-    if(win.me)FX.SFX.correct(win.streak-1);else FX.SFX.tap();
+    if(win.me){FX.SFX.correct(win.streak-1);FX.flash("rgba(255,225,140,.45)");FX.shake($("app"),.6)}else FX.SFX.tap();
     FX.SFX.attack();FX.shoot(chipEl(win),targets.map(chipEl),win.me?"#ffd23f":"#ff6b5b");
     setTimeout(()=>{
       B.players.forEach((p,i)=>{p.hp=hpNow[i]});outs.forEach((p,i)=>{p.out=outFlags[i]});renderHud();
-      FX.SFX.hit();targets.forEach(p=>FX.popNum(chipEl(p),"−"+f2(dmg),"dmg"));
-      if(targets.includes(B.me)){FX.shake($("app"));FX.flash()}
+      FX.SFX.hit();targets.forEach(p=>{FX.popNum(chipEl(p),"−"+f2(dmg),"dmg");FX.shards(chipEl(p),win.me?"#ffd23f":"#ff6b5b",Math.min(26,8+dmg*1.5|0))});
+      if(targets.includes(B.me)){FX.shake($("app"),1.6);FX.flash()}
     },430);
-    if(win.me&&win.streak>=2)setTimeout(()=>FX.SFX.combo(win.streak),200);
+    if(win.me&&win.streak>=2)setTimeout(()=>streakFx(win.streak),650);
   }else{
     head=allMiss?"全員ミス":"時間切れ";sub=penal.length?`答えなかった人は −${f2(MISS)}pt`:"";
     $("mark").textContent="−";$("mark").className="mark x";
     renderHud();penal.forEach(p=>FX.popNum(chipEl(p),"−"+f2(MISS),"miss"));
     if(penal.includes(B.me)){FX.SFX.wrong();FX.flash()}
   }
-  if(outs.length)setTimeout(()=>{FX.SFX.ko();FX.big(outs.some(p=>p.me)?"KO…":outs.map(p=>p.name).join("・")+" KO","ko",1300)},900);
+  if(outs.length)setTimeout(()=>{FX.SFX.ko();FX.big(outs.some(p=>p.me)?"KO…":outs.map(p=>p.name).join("・")+" KO","ko",1300);FX.flash("rgba(255,255,255,.6)");FX.shake($("app"),2.2);outs.forEach(p=>FX.shards(chipEl(p),"#ff5a5f",30))},900);
+  FX.level(B.me.out?0:B.me.streak);
   $("bSkip").hidden=!B.me.out;
   const q=B.q,c=byA.get(q.a);
   $("rflag").src=flagURL(q.a);$("rname").textContent=head;$("rdrive").textContent=sub;
@@ -603,8 +637,22 @@ function quitBattle(){
 function bAfter(){
   const alive=B.players.filter(p=>!p.out);
   if(alive.length<=1)return bEnd(); // 自分が脱落しても、決着まで観戦できる
-  B.k++;bNext();
+  bClear();B.k++;bCountIn();
+  B.timers.push(setTimeout(bNext,CD));
 }
+// 次の問題の前の 3・2・1
+const CD=3000;
+function bCountIn(at0){
+  $("sheet").classList.remove("on","good");$("next").hidden=true;$("qimg").style.visibility="hidden";
+  $("ttl").textContent=`${B.label}・第${B.k+1}問`;
+  [3,2,1].forEach((n,i)=>{const at=(at0||0)+i*1000;const f=()=>{if(B&&B.on)countFx(n)};at>0?B.timers.push(setTimeout(f,at)):f()});
+}
+// 連続正解の演出（ボイスの代わりに効果音で）
+function streakFx(n){const ace=n>=5;
+  if(ace){FX.SFX.ace(n);FX.big(n+" STREAK!","streak ace",2000);setTimeout(()=>{FX.flash("rgba(255,240,200,.55)");FX.shake($("app"),2);FX.shock(innerWidth/2,innerHeight*.45,"#fff3c4")},570)}
+  else{FX.SFX.streak(n);FX.big(n+" STREAK!","streak",1500)}FX.flash("rgba(255,190,80,.4)");FX.shake($("app"),1.2);FX.stars(innerWidth/2,innerHeight*.45,18+Math.min(n,6)*4);FX.rays(innerWidth/2,innerHeight*.45)}
+function countFx(n){FX.SFX.count(n);FX.big(String(n),"cd",900);FX.shock(innerWidth/2,innerHeight*.55,"#f6d98c")}
+function goFx(){FX.SFX.go();FX.big("GO!","go",700);FX.flash("rgba(255,235,170,.35)");FX.shock(innerWidth/2,innerHeight*.5,"#fff")}
 // 体力バー：減った分は赤い残像が少し遅れて縮む
 function renderHud(){
   const hpCls=h=>h<=25?"cr":h<=50?"lo":"";
@@ -693,12 +741,11 @@ function bindCpu(back){
 function openFriend(msg){
   let ed="mix";
   showOnline("フレンドと",`${nickHTML()}
-    <h3 class="oh">部屋を作る</h3><div class="seg" id="edSeg">${Object.entries(EDS).map(([k,v])=>`<button data-ed="${k}" class="${k==="mix"?"on":""}">${v}</button>`).join("")}</div>
+    <h3 class="oh">部屋を作る</h3><p style="font-size:13px;color:var(--sub);margin:0 0 8px">出題する編は、部屋の中でホストが決めます</p>
     <button class="start" id="mkRoom">部屋を作る</button>
     <h3 class="oh">合言葉で入る</h3><label class="ofield"><input id="codeIn" maxlength="5" placeholder="例：K7QM2" autocapitalize="characters"></label>
     <button class="start" id="joinRoom" style="background:#7fd6c8">入る</button>
     <p class="note" id="onMsg">${escH(msg||"")}</p>${cpuButtons()}`);
-  document.querySelectorAll("#edSeg button").forEach(b=>b.onclick=()=>{ed=b.dataset.ed;document.querySelectorAll("#edSeg button").forEach(x=>x.classList.toggle("on",x===b))});
   bindCpu(()=>openFriend());
   $("mkRoom").onclick=async()=>{
     takeNick();$("onMsg").textContent="部屋を作っています…";
@@ -738,6 +785,7 @@ async function openLobby(code,opt){
     ?`<p style="text-align:center;font-weight:800;font-size:18px;margin:8px 0" id="lbWait">相手をさがしています…</p><div class="blist" id="lbList"></div><button class="sub2" id="lbLeave">やめる</button>`
     :`<div style="text-align:center;color:var(--sub);font-size:13px">合言葉</div><div class="code">${escH(code)}</div>
       <div class="share" style="margin-top:6px"><button id="copyLink">招待リンクをコピー</button></div>
+      <h3 class="oh">出題する編</h3><div class="seg" id="lbEd">${Object.entries(EDS).map(([k,v])=>`<button data-ed="${k}">${v}</button>`).join("")}</div>
       <div style="font-size:13px;color:var(--sub)" id="lbInfo"></div><div class="blist" id="lbList"></div>
       <button class="start" id="lbStart" hidden>スタート</button><p style="text-align:center;font-weight:800" id="lbWait"></p>
       <button class="sub2" id="lbLeave">部屋を出る</button>`;
@@ -756,12 +804,14 @@ async function openLobby(code,opt){
       const left=Math.max(0,Math.ceil(((room.dl||0)-srvNow())/1000));
       $("lbWait").textContent=`相手をさがしています… 残り${left}秒（${ps.length}人）`;
     }else{
-      $("lbInfo").textContent=`出題：${EDS[room.ed]||"まぜる"}・${ps.length}/4人`;
-      const host=room.host===uid;$("lbStart").hidden=!host;$("lbStart").disabled=ps.length<2;
+      const host=room.host===uid;
+      document.querySelectorAll("#lbEd button").forEach(b=>{b.classList.toggle("on",b.dataset.ed===room.ed);b.disabled=!host&&b.dataset.ed!==room.ed});
+      $("lbInfo").textContent=`${host?"":"ホストが編を選びます・"}${ps.length}/4人`;$("lbStart").hidden=!host;$("lbStart").disabled=ps.length<2;
       $("lbStart").textContent=ps.length<2?"2人以上でスタートできます":"スタート";
       $("lbWait").textContent=host?"":"ホストのスタートを待っています…";
     }
   };
+  if(!rand)document.querySelectorAll("#lbEd button").forEach(b=>b.onclick=()=>{if(room&&room.host===uid&&room.ed!==b.dataset.ed){FX.SFX.tap();ref.child("ed").set(b.dataset.ed).catch(e=>{$("lbInfo").textContent=fbErr(e)})}});
   if(!rand)$("lbStart").onclick=()=>{if(room&&room.host===uid&&Object.keys(room.players||{}).length>=2)startGame()};
   ref.on("value",s=>{
     if(LOBBY!==L)return;room=s.val();
@@ -804,29 +854,40 @@ async function rtStart(code,room,uid,db){
   const R=B.rt;
   // 開始前のカウントダウン
   const q0=rtQStart(0);
-  [3,2,1].forEach(n=>{const at=q0-n*1000-srvNow();if(at>0)B.timers.push(setTimeout(()=>{FX.SFX.beep(false);FX.big(String(n),"cd",800)},at))});
-  B.timers.push(setTimeout(()=>{FX.SFX.beep(true);FX.big("START","win",800);rtShowQ(0)},Math.max(0,q0-srvNow())));
+  [3,2,1].forEach(n=>{const at=q0-n*1000-srvNow();if(at>0)B.timers.push(setTimeout(()=>countFx(n),at))});
+  B.timers.push(setTimeout(()=>{goFx();rtShowQ(0)},Math.max(0,q0-srvNow())));
   R.SK={};R.G={};
   ref.child("ans").on("value",s=>{R.A=s.val()||{};rtOnAns()});
   ref.child("res").on("value",s=>{R.R=s.val()||{};rtCheckRes()});
   ref.child("sk").on("value",s=>{R.SK=s.val()||{};rtCheckSkip()});
   ref.child("go").on("value",s=>{R.G=s.val()||{};rtReschedule()});
 }
-function rtStop(){if(B&&B.rt){clearTimeout(B.rt.nextT);for(const c of ["ans","res","sk","go"])B.rt.ref.child(c).off()}}
+function rtStop(){if(B&&B.rt){clearTimeout(B.rt.nextT);(B.rt.cdT||[]).forEach(clearTimeout);for(const c of ["ans","res","sk","go"])B.rt.ref.child(c).off()}}
 // k問目の始まりの時刻（全員で同じになるように、結果とスキップの記録から計算する）
 function rtQStart(k){
   const R=B.rt.R,G=B.rt.G||{};let t=B.rt.S+3500;
   for(let i=0;i<k;i++){
     const r=R[i];if(!r)return Infinity;
     const end=t+Math.min(r.t,QT*1000),def=end+GRACE+SHOW,g=G[i];
-    t=(g!=null&&g>=end&&g<def)?Math.max(g+600,end+GRACE):def;
+    t=((g!=null&&g>=end&&g<def)?Math.max(g+600,end+GRACE):def)+CD;
   }
   return t;
 }
 function rtReschedule(){
   if(!B||!B.on||!B.rt||!B.qdone||B.rt.nextFor!==B.k)return;
-  clearTimeout(B.rt.nextT);const k=B.k,next=rtQStart(k+1);
-  B.rt.nextT=setTimeout(()=>rtShowQ(k+1),Math.max(0,next-srvNow()));
+  rtSchedule(B.k);
+}
+// 次の問題の時刻に合わせて 3・2・1 と出題を予約する
+function rtSchedule(k){
+  const R=B.rt;clearTimeout(R.nextT);(R.cdT||[]).forEach(clearTimeout);R.cdT=[];
+  const next=rtQStart(k+1),now=srvNow();
+  R.nextT=setTimeout(()=>rtShowQ(k+1),Math.max(0,next-now));
+  // 遅れてスキップが決まったときは、過ぎた数字はとばす
+  let first=true;
+  [3,2,1].forEach(n=>{const at=next-n*1000-now;if(at<-400)return;const isFirst=first;first=false;
+    R.cdT.push(setTimeout(()=>{if(!(B&&B.on&&B.rt&&B.k===k))return;
+      if(isFirst){$("sheet").classList.remove("on","good");$("next").hidden=true;$("qimg").style.visibility="hidden";$("ttl").textContent=`${B.label}・第${k+2}問`}
+      countFx(n)},Math.max(0,at)))});
 }
 function rtCheckSkip(){
   if(!B||!B.on||!B.rt||!B.qdone)return;
@@ -837,10 +898,10 @@ function rtCheckSkip(){
 }
 function rtShowQ(k){
   if(!B||!B.on||!B.rt)return;
-  bClear();clearTimeout(B.rt.nextT);B.rt.nextFor=-1;B.k=k;B.qs=rtQStart(k);
+  bClear();clearTimeout(B.rt.nextT);(B.rt.cdT||[]).forEach(clearTimeout);B.rt.nextFor=-1;B.k=k;B.qs=rtQStart(k);
   // 結果からHPを計算し直す（通信の遅れによるずれを直す）
   rtRecompute(k-1);
-  showQuestion();$("qimg").style.visibility="";
+  showQuestion();$("qimg").style.visibility="";if(k>0)goFx();
   requestAnimationFrame(()=>draw());
   B.tick=setInterval(bTick,50);
   rtOnAns();rtCheckRes();
@@ -904,8 +965,7 @@ function rtCheckRes(){
   const alive=B.players.filter(p=>!p.out);
   if(alive.length<=1){B.timers.push(setTimeout(bEnd,SHOW));return}
   B.rt.nextFor=k;
-  const next=rtQStart(k+1);
-  clearTimeout(B.rt.nextT);B.rt.nextT=setTimeout(()=>rtShowQ(k+1),Math.max(0,next-srvNow()));
+  rtSchedule(k);
   rtCheckSkip();
 }
 // 0問目から k 問目までの結果で、全員のHPを計算する
@@ -1002,7 +1062,7 @@ $("dailyBtn").onclick=()=>start("daily");
 $("againBtn").onclick=()=>start();$("homeBtn").onclick=home;
 $("next").onclick=()=>{if(B&&B.on)return bSkipPress();next()};
 $("guessBtn").onclick=doGuess;
-addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("guessBar").hidden&&sel)doGuess()});
+addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!$("guessBar").hidden&&sel&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")){e.preventDefault();doGuess()}});
 // トップへもどる（対戦中は確認する）
 $("homeTop").onclick=()=>{if(B&&B.on){$("confirm").hidden=false;return}menu()};
 $("cfNo").onclick=()=>{$("confirm").hidden=true};
