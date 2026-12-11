@@ -185,17 +185,16 @@ function start(kind,m){
   if(!qs.length)return home();
   Object.assign(st,{playing:true,locked:false,qs,i:0,score:0,combo:0,max:0,news:0,res:[]});
   document.body.classList.remove("home");
-  $("title").hidden=true;$("end").hidden=true;
+  hidePanels();$("next").hidden=false;$("hud").hidden=true;
   $("qbar").hidden=false;$("qno").hidden=false;$("combo").hidden=false;
   showQ();
 }
 function plateBox(label,p){
   return `<div class="pl">${p?PD.drawPlate(p):`<div class="noplate">ナンバーなし</div>`}<span>${label}</span></div>`;
 }
-function showQ(){
-  const q=st.qs[st.i];st.locked=false;clearMarks();
+// 問題の表示（シングルと対戦で共通）
+function renderQ(q){
   mode=q.m;
-  $("ttl").textContent=st.kind==="daily"?"今日の5問":MODES[mode].name+(st.kind==="review"?"（復習）":"");
   $("qbar").classList.toggle("plate",mode!=="flag");
   $("qq").textContent=MODES[mode].q;
   const box=$("qimg");
@@ -203,12 +202,19 @@ function showQ(){
   else if(mode==="lang"){box.className="qimg";box.innerHTML=signHTML(q)}
   else if(q.v.f==="same"){box.className="qimg one";box.innerHTML=plateBox("前・後ろ 同じ",q.v.r)}
   else{box.className="qimg";box.innerHTML=plateBox("前",q.front)+plateBox("後ろ",q.v.r)}
+}
+function showQ(){
+  const q=st.qs[st.i];st.locked=false;clearMarks();
+  mode=q.m;
+  $("ttl").textContent=st.kind==="daily"?"今日の5問":MODES[mode].name+(st.kind==="review"?"（復習）":"");
+  renderQ(q);
   $("qno").textContent=`${st.i+1} / ${st.qs.length}`;
   $("combo").textContent=`${st.combo} コンボ`;
   $("sheet").classList.remove("on");
   requestAnimationFrame(()=>{draw()});
 }
 function answer(a,engName){
+  if(B&&B.on)return bAnswer(a);
   if(!st.playing||st.locked)return;
   st.locked=true;
   const q=st.qs[st.i];
@@ -287,12 +293,16 @@ function finish(){
   $("qbar").hidden=true;$("end").hidden=false;
   requestAnimationFrame(()=>{draw()});
 }
-function home(){
+function hidePanels(){for(const id of ["menu","title","end","online","bend"])$(id).hidden=true}
+function toHome(panel){
   st.playing=false;mode="flag";
-  $("end").hidden=true;$("title").hidden=false;$("qbar").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("ttl").textContent="国当てドリル";
+  hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
+  $("ttl").textContent="国当てドリル";
   document.body.classList.add("home");
   renderTitle();
 }
+function home(){toHome("title")}
+function menu(){toHome("menu");try{history.replaceState(null,"",location.pathname)}catch(e){}}
 function renderTitle(){
   for(const m of Object.keys(MODES)){
     const n=store.col[m].length,t=MODES[m].total,b=store.best[m],w=weak(m).length;
@@ -304,6 +314,8 @@ function renderTitle(){
   $("s-daily").textContent=r?`今日の結果 ${r.filter(Boolean).length}/${r.length} ${r.map(x=>x?"🟩":"🟥").join("")}`:"国旗とナンバーから毎日5問。まだ挑戦していません";
   $("sTotal").textContent=C.length;
 }
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=menu);
+$("goSingle").onclick=home;
 
 // 文字・言語編の出題：文字はカード、文や単語は看板（国が分からない共通デザイン）
 const escH=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -329,6 +341,250 @@ function confetti(big){
     if(e<1800)requestAnimationFrame(f);else cv.remove();
   })(t0);
 }
+
+// ===================== 対戦 =====================
+// 削り合いの早押し：持ち点100、1問10秒。先に正解した人が「残り秒数×連続ボーナス」をほかの全員に与える
+const HP0=100,QT=10,MISS=5,SHOW=3000;
+const CPUS=[{name:"CPU・やさしい",p:.55,mu:6.2},{name:"CPU・ふつう",p:.7,mu:4.8},{name:"CPU・つよい",p:.85,mu:3.4}];
+const EDS={mix:"まぜる",flag:"国旗",plate:"ナンバー",lang:"言葉"};
+let B=null;
+const f2=n=>n.toFixed(2);
+function poolFor(ed){return ed==="flag"?FQ:ed==="plate"?PQ:ed==="lang"?LQ:FQ.concat(PQ,LQ)}
+function setFor(q){return q.m==="flag"?new Set([q.a]):q.m==="plate"?sameLook.get(q.key):q.set}
+// 記録：1問ごとに「ミリ秒×2＋正解なら1」、答えていなければ -1
+const encRec=r=>r.map(v=>v==null?-1:v).join(",");
+const decRec=s=>String(s||"").split(",").filter(x=>x!=="").map(Number);
+function recStats(r){const a=r.filter(v=>v>=0);if(!a.length)return {p:.5,mu:6};return {p:a.filter(v=>v%2).length/a.length,mu:a.reduce((s,v)=>s+Math.floor(v/2)/1000,0)/a.length}}
+function cpuEv(c){if(Math.random()<.1)return null;return {t:Math.min(9.6,Math.max(1.1,c.mu+(Math.random()-.5)*3)),ok:Math.random()<c.p}}
+function oppEv(p){
+  const s=p.src;
+  if(s.rec){const r=s.recA||(s.recA=decRec(s.rec));
+    if(B.k<r.length){const v=r[B.k];return v<0?null:{t:Math.floor(v/2)/1000,ok:v%2===1}}
+    return cpuEv(s.st||(s.st=recStats(r)));} // 記録が終わったあとは、その人の正解率と速さで続ける
+  return cpuEv(s.cpu);
+}
+async function startBattle(cfg){
+  if(cfg.ed!=="flag"&&cfg.ed!=="plate"&&!LQ)await loadLang();
+  const seq=shuffle(poolFor(cfg.ed).slice(),seeded("b-"+cfg.ed+"-"+cfg.seed));
+  B=Object.assign({},cfg,{on:true,k:0,seq,rec:[],timers:[],
+    players:[{name:store.name||"あなた",hp:HP0,streak:0,out:false,me:true}].concat(cfg.opps.slice(0,3).map(o=>({name:o.name,hp:HP0,streak:0,out:false,src:o})))});
+  st.playing=true;document.body.classList.remove("home");
+  hidePanels();$("qno").hidden=true;$("combo").hidden=true;$("next").hidden=true;
+  $("hud").hidden=false;$("qbar").hidden=false;
+  bNext();
+}
+function bClear(){for(const t of B.timers)clearTimeout(t);B.timers=[];clearInterval(B.tick)}
+function bNext(){
+  bClear();const q=B.seq[B.k%B.seq.length];
+  Object.assign(B,{q,qdone:false,locked:new Set(),t0:0});
+  clearMarks();renderQ(q);$("ttl").textContent=`${B.label}・第${B.k+1}問`;
+  $("sheet").classList.remove("on");$("btoast").textContent="";$("tbar").style.width="100%";
+  renderHud();
+  requestAnimationFrame(()=>{draw();
+    B.t0=performance.now();
+    for(const p of B.players){if(p.me||p.out)continue;const ev=oppEv(p);if(ev)B.timers.push(setTimeout(()=>bOpp(p,ev.ok),ev.t*1000))}
+    B.tick=setInterval(bTick,50);
+  });
+}
+const bEl=()=>B.t0?(performance.now()-B.t0)/1000:0;
+function bTick(){const e=bEl();$("tbar").style.width=Math.max(0,(1-e/QT)*100)+"%";if(e>=QT)bTimeUp()}
+function bToast(t){const el=$("btoast");el.textContent=t;clearTimeout(B.toastT);B.toastT=setTimeout(()=>{el.textContent=""},1200)}
+function bAnswer(a){
+  const me=B.players[0];
+  if(!B.t0||B.qdone||me.out||B.locked.has(me))return;
+  const t=bEl(),ok=setFor(B.q).has(a);
+  B.rec[B.k]=Math.round(t*1000)*2+(ok?1:0);
+  if(ok)return bWin(me,t);
+  bMiss(me);if(a)mark(a,"wrong");bToast(`ミス −${f2(MISS)}pt`);
+}
+function bOpp(p,ok){
+  if(!B||!B.on||B.qdone||p.out||B.locked.has(p))return;
+  const t=bEl();
+  if(ok)return bWin(p,t);
+  bMiss(p);bToast(`${p.name} ミス −${f2(MISS)}pt`);
+}
+function bMiss(p){
+  p.hp=Math.max(0,p.hp-MISS);p.streak=0;B.locked.add(p);renderHud();
+  // 残っている全員がミスしたら、その問題はおしまい
+  if(B.players.every(x=>x.out||B.locked.has(x)))bResolve(null,0);
+}
+function bWin(p,t){bResolve(p,t)}
+function bTimeUp(){bResolve(null,QT)}
+function bResolve(win,t){
+  if(B.qdone)return;B.qdone=true;bClear();
+  const me=B.players[0];if(B.rec[B.k]==null)B.rec[B.k]=null;
+  const set=setFor(B.q);for(const c of set)mark(c,"right");
+  let head,sub="";
+  if(win){
+    win.streak++;const mult=1+0.2*(win.streak-1),dmg=Math.max(0,QT-t)*mult;
+    for(const p of B.players)if(p!==win&&!p.out){p.hp=Math.max(0,p.hp-dmg);p.streak=0}
+    head=`${win.me?"あなた":win.name}が ${f2(t)}秒で正解！`;
+    sub=`ほかの全員に −${f2(dmg)}pt`+(mult>1?`（連続 ×${mult.toFixed(1)}）`:"");
+    $("mark").textContent=win.me?"○":"×";$("mark").className="mark "+(win.me?"o":"x");
+    if(win.me&&win.streak>=3)confetti(false);
+  }else{
+    for(const p of B.players)if(!p.out&&!B.locked.has(p)){p.hp=Math.max(0,p.hp-MISS);p.streak=0}
+    head=t>=QT?"時間切れ":"全員ミス";sub=t>=QT?`答えなかった人は −${f2(MISS)}pt`:"";
+    $("mark").textContent="−";$("mark").className="mark x";
+  }
+  for(const p of B.players)if(p.hp<=0&&!p.out){p.out=true;p.outAt=B.k}
+  renderHud();
+  $("bSkip").hidden=!B.players[0].out;
+  // 解説
+  const q=B.q,c=byA.get(q.a);
+  $("rflag").src=flagURL(q.a);$("rname").textContent=head;$("rdrive").textContent=sub;
+  let tip;
+  if(q.m==="flag")tip=`${c.ja}：${c.tip.replace(/^(左|右)側通行。/,"")}`;
+  else if(q.m==="plate")tip=`${[...set].map(x=>byA.get(x).ja).join("・")}：${q.v.m||""}`;
+  else tip=`${q.lang}：${q.expl}　正解：${[...set].map(x=>byA.get(x).ja).join("・")}`;
+  $("rtip").textContent=tip;$("rmemo").hidden=true;$("rsame").textContent="";$("ryours").textContent="";
+  $("sheet").classList.add("on");
+  focus(q.a);setTimeout(paint,50);
+  B.timers.push(setTimeout(bAfter,SHOW));
+}
+function bAfter(){
+  const alive=B.players.filter(p=>!p.out);
+  if(alive.length<=1)return bEnd(); // 自分が脱落しても、決着まで観戦できる
+  B.k++;bNext();
+}
+function renderHud(){
+  $("hpRow").innerHTML=B.players.map(p=>`<div class="pc${p.me?" me":""}${p.out?" out":""}"><div class="nm2">${escH(p.me?"あなた":p.name)}${p.streak>0&&!p.out?`<span class="sk">連続${p.streak}</span>`:""}</div><div class="v">${p.out?"脱落":f2(p.hp)}</div><div class="gb"><i style="width:${p.hp/HP0*100}%"></i></div></div>`).join("");
+}
+function bEnd(){
+  bClear();B.on=false;st.playing=false;$("sheet").classList.remove("on");clearMarks();
+  const me=B.players[0],alive=B.players.filter(p=>!p.out),n=B.players.length;
+  const myOut=me.out?me.outAt:Infinity;
+  // 順位：自分より長く残った人の数＋1（同じ問題で脱落したら同順位）
+  const rank=1+B.players.filter(p=>p!==me&&(!p.out||p.outAt>myOut)).length;
+  const last=me.out?me.outAt:B.k;
+  const rec=[];for(let i=0;i<=last;i++)rec.push(B.rec[i]==null?null:B.rec[i]);
+  const res={rank,n,q:last+1,hp:me.hp,rec:encRec(rec)};
+  $("ttl").textContent="国当てドリル";$("bSkip").hidden=true;
+  $("hud").hidden=true;$("qbar").hidden=true;hidePanels();$("bend").hidden=false;
+  $("bTitle").textContent=rank===1&&!me.out?"勝利！":me.out&&alive.length===0?"相打ち":"結果";
+  $("bRank").textContent=`${rank}位 / ${n}人`;
+  $("bSub").textContent=me.out?`${last+1}問目で脱落`:`${B.k+1}問で決着・残り ${f2(me.hp)}pt`;
+  $("bList").innerHTML=B.players.slice().sort((a,b)=>((b.out?b.outAt:1e9)-(a.out?a.outAt:1e9))||(b.hp-a.hp)).map(p=>`<div class="bl"><b>${escH(p.me?"あなた":p.name)}</b><span>${p.out?"脱落":f2(p.hp)+"pt"}</span></div>`).join("");
+  $("bAgain").onclick=B.again;$("bBack").onclick=B.back||menu;
+  $("bBack").textContent=B.backLabel||"メニューへ";
+  requestAnimationFrame(()=>{draw()});
+  if(B.onEnd)B.onEnd(res);
+}
+
+// ---------- オンライン（Firebase） ----------
+const FBCFG={apiKey:"AIzaSyCYvV9zrSarJiPVhkPdU2Bk7958F4UMOcs",authDomain:"geostudy-2f144.firebaseapp.com",databaseURL:"https://geostudy-2f144-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"geostudy-2f144",storageBucket:"geostudy-2f144.firebasestorage.app",messagingSenderId:"30984785033",appId:"1:30984785033:web:13e1adfb39bc1b48e6ca58"};
+let fbP=null;
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement("script");sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
+function fb(){
+  if(fbP)return fbP;
+  fbP=(async()=>{
+    for(const n of ["app","auth","database"])await loadScript(`https://www.gstatic.com/firebasejs/10.12.2/firebase-${n}-compat.js`);
+    if(!firebase.apps.length)firebase.initializeApp(FBCFG);
+    const cred=await firebase.auth().signInAnonymously();
+    return {db:firebase.database(),uid:cred.user.uid};
+  })();
+  const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),12000));
+  fbP=Promise.race([fbP,timeout]);
+  fbP.catch(()=>{fbP=null});
+  return fbP;
+}
+function fbErr(e){
+  const c=e&&e.code||"";
+  if(c==="auth/operation-not-allowed"||c==="auth/admin-restricted-operation")return "Firebaseで「匿名」ログインが有効になっていません。";
+  if(/PERMISSION_DENIED/i.test(String(e&&e.message||e)))return "Firebaseのルールで読み書きが許可されていません。";
+  return "オンラインにつながりませんでした。通信を確認するか、コンピューターと対戦してください。";
+}
+const CODEC="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newCode=()=>Array.from({length:5},()=>CODEC[Math.random()*CODEC.length|0]).join("");
+const newSeed=()=>Math.random()*1e9|0;
+function nickHTML(){return `<label class="ofield">ニックネーム（10文字まで）<input id="nick" maxlength="10" value="${escH(store.name||"")}" placeholder="ニックネーム"></label>`}
+function takeNick(){const v=($("nick")?.value||"").trim().slice(0,10);store.name=v||store.name||("ゲスト"+(Math.random()*900+100|0));save();return store.name}
+function showOnline(title,html){
+  st.playing=false;hidePanels();$("online").hidden=false;$("qbar").hidden=true;$("hud").hidden=true;document.body.classList.add("home");
+  $("onTitle").textContent=title;$("onBody").innerHTML=html;
+}
+const cpuOpps=n=>(n===1?[CPUS[1]]:CPUS).map(c=>({name:c.name,cpu:c}));
+function cpuButtons(){return `<h3 class="oh">コンピューターと（オフラインでもOK）</h3><div class="seg" style="grid-template-columns:1fr 1fr"><button id="cpu1">1対1</button><button id="cpu4">4人戦</button></div>`}
+function bindCpu(back){
+  const go=n=>{takeNick();const cfg={ed:"mix",seed:newSeed(),opps:cpuOpps(n),label:"CPU戦",back,backLabel:"もどる"};cfg.again=()=>startBattle(Object.assign({},cfg,{seed:newSeed()}));startBattle(cfg)};
+  $("cpu1").onclick=()=>go(1);$("cpu4").onclick=()=>go(4);
+}
+
+// フレンドと：合言葉の部屋。好きな時間に挑戦して、前に挑戦した人の記録と勝負
+function openFriend(msg){
+  let ed="mix";
+  showOnline("フレンドと",`${nickHTML()}
+    <h3 class="oh">部屋を作る</h3><div class="seg" id="edSeg">${Object.entries(EDS).map(([k,v])=>`<button data-ed="${k}" class="${k==="mix"?"on":""}">${v}</button>`).join("")}</div>
+    <button class="start" id="mkRoom">部屋を作る</button>
+    <h3 class="oh">合言葉で入る</h3><label class="ofield"><input id="codeIn" maxlength="5" placeholder="例：K7QM2" autocapitalize="characters"></label>
+    <button class="start" id="joinRoom" style="background:#7fd6c8">入る</button>
+    <p class="note" id="onMsg">${escH(msg||"")}</p>${cpuButtons()}`);
+  document.querySelectorAll("#edSeg button").forEach(b=>b.onclick=()=>{ed=b.dataset.ed;document.querySelectorAll("#edSeg button").forEach(x=>x.classList.toggle("on",x===b))});
+  bindCpu(()=>openFriend());
+  $("mkRoom").onclick=async()=>{
+    takeNick();$("onMsg").textContent="部屋を作っています…";
+    try{const {db}=await fb();
+      let code;for(let i=0;i<5;i++){code=newCode();if(!(await db.ref("rooms/"+code).once("value")).exists())break}
+      await db.ref("rooms/"+code).set({ed,seed:newSeed(),created:firebase.database.ServerValue.TIMESTAMP});
+      openRoom(code);
+    }catch(e){$("onMsg").textContent=fbErr(e)}
+  };
+  $("joinRoom").onclick=()=>{takeNick();const c=($("codeIn").value||"").trim().toUpperCase();if(c.length!==5){$("onMsg").textContent="合言葉は5文字です";return}openRoom(c)};
+}
+async function openRoom(code){
+  showOnline("フレンドと",`<p class="note" style="color:var(--sub)">読み込み中…</p>`);
+  try{
+    const {db,uid}=await fb();
+    const snap=await db.ref("rooms/"+code).once("value");
+    if(!snap.exists())return openFriend("その合言葉の部屋は見つかりませんでした");
+    const room=snap.val(),runs=Object.values(room.runs||{}).sort((a,b)=>b.ts-a.ts);
+    try{history.replaceState(null,"","#r-"+code)}catch(e){}
+    const link=location.origin+location.pathname+"#r-"+code;
+    showOnline("フレンドと",`<div style="text-align:center;color:var(--sub);font-size:13px">合言葉</div><div class="code">${escH(code)}</div>
+      <div style="text-align:center;font-size:13px;color:var(--sub)">出題：${escH(EDS[room.ed]||"まぜる")}・挑戦した人 ${runs.length}人</div>
+      <div class="share" style="margin-top:10px"><button id="copyLink">招待リンクをコピー</button></div>
+      <div class="blist">${runs.length?runs.slice(0,20).map(r=>`<div class="bl"><b>${escH(r.name)}</b><span>${escH(r.res||"")}</span></div>`).join(""):`<div class="bl"><span>まだ誰も挑戦していません。最初の人はゴースト（CPU）と対戦します</span></div>`}</div>
+      <button class="start" id="goRoom">挑戦する</button>
+      <p class="note" id="onMsg"></p>`);
+    $("copyLink").onclick=()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(`国当てドリルで勝負！ 合言葉：${code}\n${link}`)).then(()=>{$("copyLink").textContent="コピーしました"},()=>{$("copyLink").textContent=link})};
+    $("goRoom").onclick=()=>{
+      const others=runs.filter(r=>r.uid!==uid).slice(0,3).map(r=>({name:r.name,rec:r.rec}));
+      const opps=others.length?others:[{name:"ゴースト（CPU）",cpu:CPUS[1]}];
+      const cfg={ed:room.ed||"mix",seed:room.seed,opps,label:"フレンド戦",back:()=>openRoom(code),backLabel:"部屋にもどる",
+        onEnd:res=>{db.ref(`rooms/${code}/runs`).push({name:store.name,rec:res.rec,ts:firebase.database.ServerValue.TIMESTAMP,uid,res:`${res.rank}位/${res.n}人・${res.q}問目まで`}).catch(()=>{})}};
+      cfg.again=()=>openRoom(code);
+      startBattle(cfg);
+    };
+  }catch(e){openFriend(fbErr(e))}
+}
+
+// 誰かと：ほかの人の記録（ゴースト）と対戦。同じ問題の流れ（シード）の記録を最大3人まで集める
+function openRand(msg){
+  showOnline("誰かと",`${nickHTML()}<p style="font-size:14px;color:var(--sub);margin:0 0 10px">ほかの人が前に遊んだ記録（ゴースト）と、同じ問題で早押し勝負します。出題は全部の編からまぜて出ます。</p>
+    <button class="start" id="findBtn">相手をさがす</button><p class="note" id="onMsg">${escH(msg||"")}</p>${cpuButtons()}`);
+  bindCpu(()=>openRand());
+  $("findBtn").onclick=async()=>{
+    takeNick();$("onMsg").textContent="相手をさがしています…";
+    try{
+      const {db,uid}=await fb();
+      const snap=await db.ref("ghosts").orderByChild("ts").limitToLast(80).once("value");
+      const groups=new Map();
+      snap.forEach(ch=>{const g=ch.val();if(!g||g.uid===uid)return;const k=String(g.seed);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(g)});
+      const keys=[...groups.keys()];
+      let seed,opps;
+      if(keys.length){const k=keys[Math.random()*keys.length|0];seed=Number(k);opps=groups.get(k).sort((a,b)=>b.ts-a.ts).slice(0,3).map(g=>({name:g.name,rec:g.rec}))}
+      else{seed=newSeed();opps=[{name:"ゴースト（CPU）",cpu:CPUS[1]}]}
+      const cfg={ed:"mix",seed,opps,label:"誰かと",back:()=>openRand(),backLabel:"もどる",
+        onEnd:res=>{db.ref("ghosts").push({name:store.name,seed,rec:res.rec,ts:firebase.database.ServerValue.TIMESTAMP,uid}).catch(()=>{})}};
+      cfg.again=()=>{openRand();setTimeout(()=>$("findBtn").click(),0)};
+      startBattle(cfg);
+    }catch(e){$("onMsg").textContent=fbErr(e)}
+  };
+}
+$("bSkip").onclick=()=>{if(B&&B.on)bEnd()};
+$("goFriend").onclick=()=>openFriend();
+$("goRand").onclick=()=>openRand();
+{const m=/^#r-([A-Z0-9]{5})$/.exec(location.hash);if(m)setTimeout(()=>openRoom(m[1]),0)}
 
 document.querySelectorAll(".ed[data-mode]").forEach(b=>b.onclick=()=>start("normal",b.dataset.mode));
 document.querySelectorAll(".rv").forEach(b=>b.onclick=()=>start("review",b.dataset.mode));

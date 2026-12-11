@@ -61,6 +61,7 @@ button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
     <span class="pill" id="qno" hidden>1 / 10</span>
     <span class="pill combo" id="combo" hidden>0 コンボ</span>
   </div>
+  <div class="hud" id="hud" hidden><div class="hp" id="hpRow"></div><div class="tbar"><i id="tbar"></i></div><div class="btoast" id="btoast"></div><button class="bskip" id="bSkip" hidden>観戦中・結果へ</button></div>
   <div class="qbar" id="qbar" hidden>
     <div class="qimg" id="qimg"></div>
     <div class="qtxt"><b id="qq">どこの国？</b><span class="hint">地図をタップして答えよう<br>（2本指で拡大）</span></div>
@@ -131,7 +132,35 @@ button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
 .panel[hidden]{display:none}
 body.home #box{display:none}
 body.home #app{background:radial-gradient(120% 90% at 50% 30%,var(--sea2),var(--sea))}
-body.home #title{inset:56px 0 0 0;align-items:center}
+body.home .panel{inset:56px 0 0 0;align-items:center}
+.back{min-height:36px;background:transparent;color:var(--sub);font-weight:800;padding:0;margin-bottom:6px}
+.mnu{display:grid;gap:10px}
+.mb{display:block;width:100%;text-align:left;padding:14px 16px;color:#10222e}
+.mb b{display:block;font-size:21px;font-weight:800}.mb span{display:block;font-size:13px;opacity:.8}
+.mb-f{background:#ffd23f}.mb-r{background:#7fd6c8}.mb-s{background:var(--line);color:var(--ink)}.mb-d{background:var(--line);color:var(--sub);opacity:.7}
+.ofield{display:block;margin:4px 0 12px;font-size:13px;color:var(--sub)}
+.ofield input{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.oh{margin:14px 0 6px;font-size:16px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.seg button{background:var(--line);color:var(--ink);font-weight:800;font-size:14px;min-height:40px}
+.seg button.on{background:#10222e;color:#fff}
+.note{font-size:13px;color:var(--ng);min-height:1.2em;margin:6px 0}
+.code{font-size:40px;font-weight:800;letter-spacing:.12em;text-align:center;margin:4px 0}
+.blist{display:grid;gap:6px;margin:10px 0 14px}
+.bl{display:flex;justify-content:space-between;gap:8px;background:var(--line);border-radius:12px;padding:8px 12px;font-size:14px}
+.bl b{font-weight:800}
+.hud{background:var(--card);padding:6px 10px 4px;border-bottom:1px solid var(--line);z-index:2;position:relative}
+.hp{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px}
+.pc{font-size:12px;line-height:1.2;padding:4px 6px;border-radius:10px;background:var(--line)}
+.pc.me{outline:2px solid var(--ok)}
+.pc.out{opacity:.4}
+.pc .nm2{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc .v{font-weight:800;font-size:15px}
+.pc .gb{height:5px;background:#0002;border-radius:9px;overflow:hidden;margin-top:2px}.pc .gb i{display:block;height:100%;background:var(--got);transition:width .4s}
+.pc .sk{color:#e0a800;font-weight:800;margin-left:4px}
+.tbar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:5px}.tbar i{display:block;height:100%;background:var(--ok);width:100%}
+.bskip{position:absolute;right:8px;top:calc(100% + 6px);min-height:34px;padding:0 12px;background:#10222e;color:#fff;font-size:13px;font-weight:800;z-index:3}
+.btoast{position:absolute;left:0;right:0;top:100%;text-align:center;font-weight:800;color:var(--ng);font-size:15px;pointer-events:none;text-shadow:0 1px 3px #fff8}
 .pcard{width:100%;max-width:460px;max-height:calc(100dvh - 90px);overflow:auto;background:var(--card);border-radius:22px;padding:20px;box-shadow:0 10px 40px #0006}
 .pcard h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}
 .pcard .lead{margin:6px 0 14px;color:var(--sub);font-size:15px}
@@ -160,9 +189,40 @@ body.home #title{inset:56px 0 0 0;align-items:center}
 .big{font-size:52px;font-weight:800;line-height:1;text-align:center;margin:6px 0}
 .rec{text-align:center;color:#e0a800;font-weight:800;min-height:1.5em}
 </style>
-<div class="panel" id="title">
+<div class="panel" id="menu">
   <div class="pcard">
     <h1>国当てドリル</h1>
+    <p class="lead">ジオゲッサーの練習用クイズ。ヒントを見て、世界地図で国をタップ。</p>
+    <div class="mnu">
+      <button class="mb mb-f" id="goFriend"><b>フレンドと</b><span>合言葉の部屋で、同じ問題に挑戦して勝負</span></button>
+      <button class="mb mb-r" id="goRand"><b>誰かと</b><span>ほかの人の記録（ゴースト）と早押し勝負</span></button>
+      <button class="mb mb-s" id="goSingle"><b>シングル</b><span>今日の5問・国旗・文字と言葉・ナンバー</span></button>
+      <button class="mb mb-d" disabled><b>資料</b><span>国ごとの図鑑（準備中）</span></button>
+    </div>
+    <div class="credit">収録：<span id="sTotal"></span>か国・地域（ストリートビュー公式撮影あり）<br>国旗：flag-icons（MIT）／地図：Natural Earth／ナンバーの図：自作／解説の参考：Plonk It・GeoHints・GeoPinning</div>
+  </div>
+</div>
+<div class="panel" id="online" hidden>
+  <div class="pcard">
+    <button class="back" data-back>← メニュー</button>
+    <h1 id="onTitle">フレンドと</h1>
+    <div id="onBody"></div>
+  </div>
+</div>
+<div class="panel" id="bend" hidden>
+  <div class="pcard">
+    <h1 id="bTitle">結果</h1>
+    <div class="big" id="bRank"></div>
+    <div class="rec" id="bSub"></div>
+    <div id="bList" class="blist"></div>
+    <button class="start" id="bAgain">もう一回</button>
+    <button class="sub2" id="bBack">もどる</button>
+  </div>
+</div>
+<div class="panel" id="title" hidden>
+  <div class="pcard">
+    <button class="back" data-back>← メニュー</button>
+    <h1>シングル</h1>
     <p class="lead">ヒントを見て、世界地図でその国をタップ。<br>正解した国は地図に色がついて、編ごとにコレクションになります。</p>
     <div class="eds">
       <button class="ed daily" id="dailyBtn"><span class="en">今日の5問<i>毎日</i></span><span class="es" id="s-daily"></span></button>
@@ -170,7 +230,6 @@ body.home #title{inset:56px 0 0 0;align-items:center}
       <div class="edw"><button class="ed" data-mode="lang"><span class="en">文字・言語編<i>10問</i></span><span class="es" id="s-lang"></span><span class="es">英語は使う国が多いので出題しません</span><span class="bar"><i id="b-lang" style="width:0"></i></span></button><button class="rv" id="r-lang" data-mode="lang" hidden></button></div>
       <div class="edw"><button class="ed" data-mode="plate"><span class="en">ナンバー編<i>10問</i></span><span class="es" id="s-plate"></span><span class="bar"><i id="b-plate" style="width:0"></i></span></button><button class="rv" id="r-plate" data-mode="plate" hidden></button></div>
     </div>
-    <div class="credit">収録：<span id="sTotal"></span>か国・地域（ストリートビュー公式撮影あり）<br>国旗：flag-icons（MIT）／地図：Natural Earth／ナンバーの図：自作／解説の参考：Plonk It・GeoHints・GeoPinning</div>
   </div>
 </div>
 <div class="panel" id="end" hidden>
@@ -185,7 +244,7 @@ body.home #title{inset:56px 0 0 0;align-items:center}
     </div>
     <div class="share" id="share" hidden><pre id="shareTxt"></pre><button id="copyBtn">結果をコピー</button></div>
     <button class="start" id="againBtn">もう一回</button>
-    <button class="sub2" id="homeBtn">タイトルへ</button>
+    <button class="sub2" id="homeBtn">もどる</button>
   </div>
 </div>
 
