@@ -1,4 +1,4 @@
-// 国当てドリル 本体
+// GEO STUDY 本体
 {
 const $=id=>document.getElementById(id);
 // 国旗の画像：flags.js にまとめたものを使う（読めなかったときだけファイルを使う）
@@ -65,6 +65,7 @@ store.prof=Object.assign({n:0,ok:0,plays:0,wins:0,combo:0,c:{}},store.prof||{});
 const PF=store.prof;
 const ICONS=["🐼","🦊","🐯","🐸","🐧","🦉","🐙","🦁","🐨","🐳","🦄","🐻","🐰","🐱","🐶","🦖","🌏","🧭","✈️","🚗","🗺️","⭐","🔥","👑"];
 if(!store.icon)store.icon="🌏";
+function addHist(k,r,ok){store.hist=(store.hist||[]);const d=new Date();store.hist.unshift({k,r,ok:!!ok,d:`${d.getMonth()+1}/${d.getDate()}`});store.hist.length=Math.min(store.hist.length,5);save()}
 function recAns(a,ok){if(!a)return;PF.n++;if(ok)PF.ok++;const c=PF.c[a]||(PF.c[a]=[0,0]);c[0]++;if(ok)c[1]++}
 const save=()=>{try{localStorage.setItem("kuniate-v2",JSON.stringify(store))}catch(e){}};
 const weak=m=>Object.keys(store.miss[m]).filter(a=>store.miss[m][a]>=2);
@@ -75,7 +76,7 @@ const svg=d3.select("#map"),root=svg.append("g");
 let feats=[],featByA=new Map(),proj,path,W=0,H=0,K=1,coastMesh=null;
 // 動かしている間は位置だけ変える。指を離したら線の太さ・国名・地図の細かさ・画面外の国を整える
 let zEndT=0;
-const zoom=d3.zoom().scaleExtent([1,60]).on("zoom",e=>{root.attr("transform",e.transform);K=e.transform.k}).on("end",()=>{clearTimeout(zEndT);zEndT=setTimeout(settle,30)});
+const zoom=d3.zoom().scaleExtent([1,16]).on("zoom",e=>{root.attr("transform",e.transform);K=e.transform.k}).on("end",()=>{clearTimeout(zEndT);zEndT=setTimeout(settle,30)});
 function settle(){
   const t=d3.zoomTransform(svg.node());K=t.k;
   root.style("--iz",1/K);
@@ -165,7 +166,7 @@ function mapDefs(){
   const d=svg.insert("defs",":first-child");
   // 海：中心が明るい紺のグラデーション（模様なしで軽く）
   const sg=d.append("radialGradient").attr("id","seaG").attr("cx","50%").attr("cy","42%").attr("r","70%");
-  [["0","#16335a"],["0.55","#0c1d36"],["1","#060e1c"]].forEach(([o,c])=>sg.append("stop").attr("offset",o).attr("stop-color",c));
+  [["0","#34557f"],["0.6","#22395d"],["1","#172843"]].forEach(([o,c])=>sg.append("stop").attr("offset",o).attr("stop-color",c));
 }
 // 地図で国をえらぶ（GUESSで決定）
 let sel=null;
@@ -229,7 +230,7 @@ function placeLabels(){
   const vx0=-t.x/t.k-60/K,vy0=-t.y/t.k-30/K,vx1=(W-t.x)/t.k+60/K,vy1=(H-t.y)/t.k+30/K; // 画面の外の国名は出さない
   for(const n of lblNodes){
     const d=n.__data__;
-    let show=(d.tiny?K>=10:d.area*K*K>2200)&&d.xy[0]>vx0&&d.xy[0]<vx1&&d.xy[1]>vy0&&d.xy[1]<vy1;
+    let show=(d.tiny?K>=8:(d.area*K*K>2200||K>=11))&&d.xy[0]>vx0&&d.xy[0]<vx1&&d.xy[1]>vy0&&d.xy[1]<vy1;
     const w=d.name.length*fs*0.95,x=d.tiny?d.xy[0]+8/K:d.xy[0],y=d.xy[1]+4/K;
     const b=[d.tiny?x:x-w/2,y-fs,d.tiny?x+w:x+w/2,y+fs*0.2];
     if(show&&boxes.some(o=>b[0]<o[2]+pad&&b[2]>o[0]-pad&&b[1]<o[3]+pad&&b[3]>o[1]-pad))show=false;
@@ -375,7 +376,7 @@ function next(){
   if(st.i>=st.qs.length)return finish();
   showQ();
 }
-function shareText(r,date){return `国当てドリル 今日の5問 ${date.replaceAll("-","/")}\n${r.filter(Boolean).length}/${r.length} ${r.map(x=>x?"🟩":"🟥").join("")}`}
+function shareText(r,date){return `GEO STUDY 今日の5問 ${date.replaceAll("-","/")}\n${r.filter(Boolean).length}/${r.length} ${r.map(x=>x?"🟩":"🟥").join("")}`}
 function finish(){
   st.playing=false;$("sheet").classList.remove("on");clearMarks();
   const n=st.qs.length;let rec=false;
@@ -387,6 +388,7 @@ function finish(){
     $("shareTxt").textContent=shareText(store.daily[d],d);$("copyBtn").textContent="結果をコピー";sh.hidden=false;
   }
   save();
+  addHist(st.kind==="daily"?"今日の5問":st.kind==="review"?MODES[mode].name+"・復習":MODES[mode].name,`${st.score}/${n}`,st.score>=Math.ceil(n*.7));
   $("eScore").textContent=`${st.score} / ${n}`;
   $("eRec").textContent=rec?"ベスト得点 更新！":(st.kind==="review"?(weak(st.base).length?`苦手な国 あと${weak(st.base).length}か国`:"苦手な国 ぜんぶ克服！"):(st.max>=5?"ナイスコンボ！":""));
   $("eCombo").textContent=st.max;$("eNew").textContent=st.news;$("eGot").textContent=`${store.col[mode].length}`;
@@ -399,7 +401,7 @@ function hidePanels(){for(const id of ["menu","title","end","online","bend"])$(i
 function toHome(panel){
   st.playing=false;mode="flag";leaveLobby();stopRematch();FX.level(0);
   hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("guessBar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
-  $("ttl").textContent="国当てドリル";
+  $("ttl").textContent="";
   document.body.classList.add("home");
   renderTitle();renderProf();
 }
@@ -416,6 +418,10 @@ function renderProf(){
   const none='<div class="pfnone">データ集め中<br><small>3回以上出た国が表示されます</small></div>';
   $("pfGood").innerHTML=good.length?good.map(row).join(""):none;
   $("pfBad").innerHTML=bad.length?bad.map(row).join(""):none;
+  const dr=store.daily[today()];
+  $("hDailyS").textContent=dr?`今日の結果 ${dr.filter(Boolean).length}/${dr.length} ${dr.map(x=>x?"🟩":"🟥").join("")}`:"国旗とナンバーから毎日5問。まだ挑戦していません";
+  const H=store.hist||[];
+  $("hHist").innerHTML=H.length?H.map(h=>`<div class="hi"><span class="hd">${escH(h.d)}</span><span class="hk">${escH(h.k)}</span><span class="hr${h.ok?" ok":""}">${escH(h.r)}</span></div>`).join(""):'<div class="hnone">まだ記録がありません。遊ぶとここに直近5回が出ます</div>';
 }
 $("pfName").onchange=$("pfName").onblur=()=>{const v=$("pfName").value.trim().slice(0,10);if(v){store.name=v;save()}else $("pfName").value=store.name||""};
 $("pfIcon").onclick=()=>{
@@ -675,10 +681,11 @@ function bEnd(){
   const last=me.out?me.outAt:B.k;
   const rec=[];for(let i=0;i<=last;i++)rec.push(B.rec[i]==null?null:B.rec[i]);
   const res={rank,n,q:last+1,hp:me.hp,rec:encRec(rec)};
-  $("ttl").textContent="国当てドリル";$("bSkip").hidden=true;$("guessBar").hidden=true;
+  $("ttl").textContent="";$("bSkip").hidden=true;$("guessBar").hidden=true;
   $("hud").hidden=true;$("qbar").hidden=true;hidePanels();$("bend").hidden=false;$("bNote").textContent="";$("bAgain").disabled=false;
   const won=rank===1&&!me.out;
   if(won){PF.wins++;save()}
+  addHist(B.label,`${rank}位/${n}人`,won);
   $("bTitle").textContent=won?"勝利！":me.out&&alive.length===0?"相打ち":"結果";
   $("bRank").textContent=`${rank}位 / ${n}人`;
   $("bSub").textContent=me.out?`${last+1}問目で脱落`:`${B.k+1}問で決着・残り ${f2(me.hp)}pt`;
@@ -790,7 +797,7 @@ async function openLobby(code,opt){
       <button class="start" id="lbStart" hidden>スタート</button><p style="text-align:center;font-weight:800" id="lbWait"></p>
       <button class="sub2" id="lbLeave">部屋を出る</button>`;
   $("lbLeave").onclick=()=>{rand?openRand():openFriend()};
-  if(!rand)$("copyLink").onclick=()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(`国当てドリルで勝負！ 合言葉：${code}\n${link}`)).then(()=>{$("copyLink").textContent="コピーしました"},()=>{$("copyLink").textContent=link})};
+  if(!rand)$("copyLink").onclick=()=>{Promise.resolve().then(()=>navigator.clipboard.writeText(`GEO STUDYで勝負！ 合言葉：${code}\n${link}`)).then(()=>{$("copyLink").textContent="コピーしました"},()=>{$("copyLink").textContent=link})};
   let room=null;
   const startGame=()=>{
     if(L.started)return;const ps=Object.keys(room.players||{});
@@ -1058,7 +1065,7 @@ try{renderProf()}catch(e){}
 
 document.querySelectorAll(".ed[data-mode]").forEach(b=>b.onclick=()=>start("normal",b.dataset.mode));
 document.querySelectorAll(".rv").forEach(b=>b.onclick=()=>start("review",b.dataset.mode));
-$("dailyBtn").onclick=()=>start("daily");
+$("dailyBtn").onclick=()=>start("daily");$("hDaily").onclick=()=>start("daily");
 $("againBtn").onclick=()=>start();$("homeBtn").onclick=home;
 $("next").onclick=()=>{if(B&&B.on)return bSkipPress();next()};
 $("guessBtn").onclick=doGuess;
@@ -1084,3 +1091,5 @@ fetch("countries-50m.json").then(r=>r.json()).then(topo=>{
   $("load").remove();draw();
 }).catch(()=>{$("load").textContent="地図を読み込めませんでした。再読み込みしてください。"});
 }
+// 画面の大きさが変わったら地図をかき直す
+{let rT=0;addEventListener("resize",()=>{clearTimeout(rT);rT=setTimeout(()=>{if(!document.body.classList.contains("home"))draw()},200)})}
