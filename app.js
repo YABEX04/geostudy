@@ -200,13 +200,13 @@ function addPin(name,a,fid,color,ok){
 }
 function clearPins(){root.select("g.pins").selectAll("*").remove()}
 // 正解した国に光の輪を広げる
-function pulseAt(a){
+function pulseAt(a,mine){
   const xy=posOf(a);if(!xy)return;
   for(let i=0;i<3;i++){
     const c=root.select("g.rings").append("circle").attr("class","ring").attr("cx",xy[0]).attr("cy",xy[1]).attr("r",10/K).attr("stroke-width",2.5).style("transform-box","fill-box").style("transform-origin","center");
     c.node().animate([{transform:"scale(1)",opacity:1},{transform:"scale(7)",opacity:0}],{duration:1300,delay:i*220,easing:"cubic-bezier(.2,.6,.3,1)",fill:"forwards"}).onfinish=()=>c.remove();
   }
-  try{const pt=svg.node().createSVGPoint();pt.x=xy[0];pt.y=xy[1];const sp=pt.matrixTransform(root.node().getScreenCTM());FX.rays(sp.x,sp.y);FX.pillar(sp.x,sp.y);FX.stars(sp.x,sp.y,14)}catch(e){}
+  try{const pt=svg.node().createSVGPoint();pt.x=xy[0];pt.y=xy[1];const sp=pt.matrixTransform(root.node().getScreenCTM());if(mine)FX.slash(sp.x,sp.y)}catch(e){}
 }
 function outName(f){const N=window.NAMES_OUT||{};return N[f.id]||N[f.properties.name]||f.properties.name}
 // 最初の表示：スマホでも世界が大きく見えるよう、高さに合わせて拡大
@@ -283,7 +283,7 @@ function start(kind,m){
   if(!qs.length)return home();
   Object.assign(st,{playing:true,locked:false,qs,i:0,score:0,combo:0,max:0,news:0,res:[]});
   document.body.classList.remove("home");
-  hidePanels();$("next").hidden=false;$("hud").hidden=true;$("guessBar").hidden=false;
+  hidePanels();$("next").hidden=false;$("hud").hidden=true;$("guessBar").hidden=false;FX.bgm(true,"single");
   $("qbar").hidden=false;$("qno").hidden=false;$("combo").hidden=false;
   showQ();
 }
@@ -327,7 +327,7 @@ function answer(a,engName,fid){
     if(!store.col[mode].includes(a)){store.col[mode].push(a);isNew=true;st.news++}
     if(st.kind==="review")delete store.miss[mode][missKey(q)]; // 復習で正解したら苦手リストから外す
     const cb=$("combo");cb.classList.remove("bump");void cb.offsetWidth;cb.classList.add("bump");
-    FX.SFX.correct(st.combo-1);FX.flash("rgba(255,225,140,.4)");
+    FX.SFX.hit2(st.combo);FX.flash("rgba(255,225,140,.4)");
     if(st.combo>=2)setTimeout(()=>streakFx(st.combo),550);
     if(st.combo===5||st.combo===10)confetti(st.combo===10);
   }else{
@@ -365,10 +365,10 @@ function answer(a,engName,fid){
   }
   const yours=a?(byA.get(a)?.ja||engName||"収録外の国"):(engName?engName+"（収録外）":"収録外の国");
   $("ryours").textContent=ok?"":`あなたの答え：${yours}`;
-  $("next").textContent=st.i+1>=st.qs.length?"結果を見る":"次へ";
+  $("next").disabled=false;$("next").textContent=st.i+1>=st.qs.length?"結果を見る":"次へ";
   $("sheet").classList.add("on");$("sheet").classList.toggle("good",ok);
   focus(shown); // 表示している国とズームする国をそろえる
-  if(ok)setTimeout(()=>pulseAt(shown),760);
+  if(ok)setTimeout(()=>pulseAt(shown,true),760);
   setTimeout(paint,50);
 }
 function next(){
@@ -378,7 +378,7 @@ function next(){
 }
 function shareText(r,date){return `GEO STUDY 今日の5問 ${date.replaceAll("-","/")}\n${r.filter(Boolean).length}/${r.length} ${r.map(x=>x?"🟩":"🟥").join("")}`}
 function finish(){
-  st.playing=false;$("sheet").classList.remove("on");clearMarks();
+  st.playing=false;$("sheet").classList.remove("on");clearMarks();FX.bgm(false);
   const n=st.qs.length;let rec=false;
   if(st.kind==="normal"){const b=store.best[mode];rec=st.score>b.score;b.score=Math.max(b.score,st.score)}
   const sh=$("share");sh.hidden=true;
@@ -516,7 +516,7 @@ async function startBattle(cfg){
 function bClear(){for(const t of B.timers)clearTimeout(t);B.timers=[];clearInterval(B.tick)}
 function showQuestion(){
   const q=B.seq[B.k%B.seq.length];
-  Object.assign(B,{q,qdone:false,locked:new Set(),cd:4});
+  Object.assign(B,{q,qdone:false,locked:new Set(),cd:4,hideOut:null});
   clearMarks();clearSel();clearPins();renderQ(q);$("ttl").textContent=`${B.label}・第${B.k+1}問`;
   $("sheet").classList.remove("on","good");$("next").hidden=true;$("btoast").textContent="";$("tbar").style.width="100%";
   renderHud();
@@ -596,18 +596,19 @@ function bShow({win,t,dmg,mult,targets,penal,outs,allMiss}){
     head=`${win.me?"あなた":win.name}が ${f2(t)}秒で正解！`;
     sub=`ほかの全員に −${f2(dmg)}pt`+(mult>1?`（連続 ×${mult.toFixed(1)}）`:"");
     $("mark").textContent=win.me?"○":"×";$("mark").className="mark "+(win.me?"o":"x");
-    $("sheet").classList.toggle("good",!!win.me);setTimeout(()=>pulseAt(B.q.a),760);
+    $("sheet").classList.toggle("good",!!win.me);setTimeout(()=>pulseAt(B.q.a,!!win.me),760);
     // 攻撃の演出：数字は当たったときに減らす
-    targets.forEach(p=>{p.hp=Math.min(HP0,p.hp+dmg)});const outFlags=outs.map(p=>p.out);outs.forEach(p=>{p.out=false});
+    targets.forEach(p=>{p.hp=Math.min(HP0,p.hp+dmg)});B.hideOut=new Set(outs);
     renderHud();
-    if(win.me){FX.SFX.correct(win.streak-1);FX.flash("rgba(255,225,140,.45)");FX.shake($("app"),.6)}else FX.SFX.tap();
+    if(win.me){FX.SFX.hit2(win.streak);FX.flash("rgba(255,225,140,.45)");FX.shake($("app"),.6)}else FX.SFX.tap();
     FX.SFX.attack();FX.shoot(chipEl(win),targets.map(chipEl),win.me?"#ffd23f":"#ff6b5b");
     setTimeout(()=>{
-      B.players.forEach((p,i)=>{p.hp=hpNow[i]});outs.forEach((p,i)=>{p.out=outFlags[i]});renderHud();
+      B.players.forEach((p,i)=>{p.hp=hpNow[i]});B.hideOut=null;renderHud();
       FX.SFX.hit();targets.forEach(p=>{FX.popNum(chipEl(p),"−"+f2(dmg),"dmg");FX.shards(chipEl(p),win.me?"#ffd23f":"#ff6b5b",Math.min(26,8+dmg*1.5|0))});
-      if(targets.includes(B.me)){FX.shake($("app"),1.6);FX.flash()}
+      if(targets.includes(B.me)){FX.shake($("app"),1.6);FX.flash();FX.bullets(3);FX.SFX.gun(3)}
     },430);
     if(win.me&&win.streak>=2)setTimeout(()=>streakFx(win.streak),650);
+    if(!win.me&&win.streak>=2)setTimeout(()=>FX.chipText(chipEl(win),win.streak+" STREAK!"),500);
   }else{
     head=allMiss?"全員ミス":"時間切れ";sub=penal.length?`答えなかった人は −${f2(MISS)}pt`:"";
     $("mark").textContent="−";$("mark").className="mark x";
@@ -655,14 +656,15 @@ function bCountIn(at0){
 }
 // 連続正解の演出（ボイスの代わりに効果音で）
 function streakFx(n){const ace=n>=5;
-  if(ace){FX.SFX.ace(n);FX.big(n+" STREAK!","streak ace",2000);setTimeout(()=>{FX.flash("rgba(255,240,200,.55)");FX.shake($("app"),2);FX.shock(innerWidth/2,innerHeight*.45,"#fff3c4")},570)}
-  else{FX.SFX.streak(n);FX.big(n+" STREAK!","streak",1500)}FX.flash("rgba(255,190,80,.4)");FX.shake($("app"),1.2);FX.stars(innerWidth/2,innerHeight*.45,18+Math.min(n,6)*4);FX.rays(innerWidth/2,innerHeight*.45)}
+  if(ace){FX.big(n+" STREAK!","streak ace",2000);setTimeout(()=>{FX.flash("rgba(255,240,200,.55)");FX.shake($("app"),2);FX.shock(innerWidth/2,innerHeight*.45,"#fff3c4")},570)}
+  else{FX.big(n+" STREAK!","streak",1500)}FX.flash("rgba(255,190,80,.4)");FX.shake($("app"),1.2);FX.stars(innerWidth/2,innerHeight*.45,18+Math.min(n,6)*4);FX.rays(innerWidth/2,innerHeight*.45)}
 function countFx(n){FX.SFX.count(n);FX.big(String(n),"cd",900);FX.shock(innerWidth/2,innerHeight*.55,"#f6d98c")}
-function goFx(){FX.SFX.go();FX.big("GO!","go",700);FX.flash("rgba(255,235,170,.35)");FX.shock(innerWidth/2,innerHeight*.5,"#fff")}
+function goFx(){FX.SFX.go();FX.big("GO!","gofx",700);FX.flash("rgba(255,235,170,.35)");FX.shock(innerWidth/2,innerHeight*.5,"#fff")}
 // 体力バー：減った分は赤い残像が少し遅れて縮む
 function renderHud(){
   const hpCls=h=>h<=25?"cr":h<=50?"lo":"";
-  $("hpRow").innerHTML=B.players.map(p=>{
+  $("hpRow").innerHTML=B.players.map(p0=>{
+    const p=B.hideOut&&B.hideOut.has(p0)?Object.assign(Object.create(p0),{out:false}):p0; // 攻撃が当たるまでは脱落を見せない
     const prev=p.shown==null?p.hp:p.shown;
     return `<div class="pc${p.me?" me":""}${p.out?" out":""}${p.streak>0&&!p.out?" aura a"+Math.min(p.streak,4):""}${p.hp<prev-.001?" hit":""}"><div class="nm2">${escH(p.me?"あなた":p.name)}${p.streak>0&&!p.out?`<span class="sk">×${(1+0.2*p.streak).toFixed(1)}</span>`:""}</div><div class="v">${p.out?"脱落":f2(p.hp)}</div><div class="gb"><b style="width:${prev/HP0*100}%"></b><i class="${hpCls(prev)}" style="width:${prev/HP0*100}%"></i></div></div>`}).join("");
   requestAnimationFrame(()=>{
@@ -738,9 +740,10 @@ function showOnline(title,html){
   $("onTitle").textContent=title;$("onBody").innerHTML=html;
 }
 const cpuOpps=n=>(n===1?[CPUS[1]]:CPUS).map(c=>({name:c.name,cpu:c}));
-function cpuButtons(){return `<h3 class="oh">コンピューターと（オフラインでもOK）</h3><div class="seg" style="grid-template-columns:1fr 1fr"><button id="cpu1">1対1</button><button id="cpu4">4人戦</button></div>`}
+function cpuButtons(){return `<h3 class="oh">コンピューターと（オフラインでもOK）</h3><div class="seg" id="cpuEd">${Object.entries(EDS).map(([k,v])=>`<button data-ed="${k}"${k===(store.cpuEd||"mix")?' class="on"':""}>${v}</button>`).join("")}</div><div class="seg" style="grid-template-columns:1fr 1fr"><button id="cpu1">1対1</button><button id="cpu4">4人戦</button></div>`}
 function bindCpu(back){
-  const go=n=>{takeNick();const cfg={ed:"mix",seed:newSeed(),opps:cpuOpps(n),label:"CPU戦",back,backLabel:"もどる"};cfg.again=()=>startBattle(Object.assign({},cfg,{seed:newSeed()}));startBattle(cfg)};
+  document.querySelectorAll("#cpuEd button").forEach(b=>b.onclick=()=>{store.cpuEd=b.dataset.ed;save();FX.SFX.tap();document.querySelectorAll("#cpuEd button").forEach(x=>x.classList.toggle("on",x===b))});
+  const go=n=>{takeNick();const cfg={ed:store.cpuEd||"mix",seed:newSeed(),opps:cpuOpps(n),label:"CPU戦",back,backLabel:"もどる"};cfg.again=()=>startBattle(Object.assign({},cfg,{seed:newSeed()}));startBattle(cfg)};
   $("cpu1").onclick=()=>go(1);$("cpu4").onclick=()=>go(4);
 }
 
@@ -1069,7 +1072,10 @@ $("dailyBtn").onclick=()=>start("daily");$("hDaily").onclick=()=>start("daily");
 $("againBtn").onclick=()=>start();$("homeBtn").onclick=home;
 $("next").onclick=()=>{if(B&&B.on)return bSkipPress();next()};
 $("guessBtn").onclick=doGuess;
-addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&!$("guessBar").hidden&&sel&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")){e.preventDefault();doGuess()}});
+addEventListener("keydown",e=>{
+  if(!(e.key==="Enter"||e.key===" ")||/INPUT|TEXTAREA/.test((e.target||{}).tagName||""))return;
+  if($("sheet").classList.contains("on")&&!$("next").hidden&&!$("next").disabled){e.preventDefault();$("next").click();return}
+  if(!$("guessBar").hidden&&sel){e.preventDefault();doGuess()}});
 // トップへもどる（対戦中は確認する）
 $("homeTop").onclick=()=>{if(B&&B.on){$("confirm").hidden=false;return}menu()};
 $("cfNo").onclick=()=>{$("confirm").hidden=true};

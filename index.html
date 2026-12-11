@@ -282,7 +282,7 @@ body.home .panel{inset:52px 0 0 0;align-items:center}
 .fx-edge{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 60px 10px rgba(255,70,70,.75)}
 .fx-big.streak{font-size:clamp(44px,14vw,92px);font-style:italic;background:linear-gradient(180deg,#fffbe8 10%,#ffd23f 50%,#ff8a2a 90%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px rgba(90,40,0,.6);text-shadow:none;filter:drop-shadow(0 0 18px rgba(255,170,60,.9))}
 .fx-big.streak.ace{font-size:clamp(52px,17vw,110px);-webkit-text-stroke:2px rgba(120,20,0,.7)}
-.fx-big.go{color:#fff;font-style:italic;font-size:clamp(80px,26vw,150px);text-shadow:0 0 30px #ffd23f,0 0 70px rgba(255,170,60,.8)}
+.fx-big.gofx{color:#fff;font-style:italic;font-size:clamp(80px,26vw,150px);text-shadow:0 0 30px #ffd23f,0 0 70px rgba(255,170,60,.8)}
 .fx-big.cd{-webkit-text-stroke:2px rgba(90,60,0,.5)}
 .fx-big.cd.hurry{color:#ff6b6f;text-shadow:0 0 40px rgba(255,60,70,.9)}
 #fxFire{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;transition:opacity .4s}
@@ -441,7 +441,7 @@ body.home .top::after{content:"";flex:1}
 .lbl{fill:var(--navy);stroke:rgba(246,241,228,.92);font-weight:800}
 .lbl.out{fill:#4f4b40;font-weight:700;stroke:rgba(214,205,180,.85)}
 .pin circle{stroke:var(--deep);stroke-width:2}
-.pin text{fill:#fff;stroke:var(--deep);stroke-width:3px}
+.pin text{fill:#fff;stroke:var(--deep)}
 .ring{stroke:var(--yel)}
 .zbtn button{background:var(--cream);color:var(--navy);border:2px solid var(--deep);box-shadow:0 3px 0 var(--deep);border-radius:12px;font-weight:900}
 .guess{background:var(--cream);border:3px solid var(--deep);box-shadow:0 5px 0 var(--deep);color:var(--navy)}
@@ -546,16 +546,34 @@ body.home .top::after{content:"";flex:1}
   body:not(.home) .qbar{grid-column:2;grid-row:3;flex-direction:column;padding:20px 18px;border-left:3px solid var(--deep);text-align:center}
   body:not(.home) .qbar .qtxt b{font-size:22px}
   body:not(.home) .qbar .flag{height:150px}
-  body:not(.home) .qbar .plate{width:300px}
+  body:not(.home) .qbar .plate,body:not(.home) .qbar .noplate{width:166px}
   body:not(.home) .qbar .qimg.one .plate{width:330px}
-  body:not(.home) .qbar .noplate{width:300px}
   body:not(.home) .qbar.tall .qtxt br,body:not(.home) .qbar .qtxt br{display:inline}
   body:not(.home) .qbar .qtxt .hint{display:inline}
   body:not(.home) .mapbox{grid-column:1;grid-row:2/5}
   .sheet{left:auto;right:0;width:380px;max-width:380px;margin:0;border-radius:20px 0 0 0;max-height:calc(100dvh - 120px);overflow:auto}
   .hp{grid-template-columns:1fr 1fr}
 }
+/* 正解：斜めの光とヒットマーカー */
+.fx-slash{position:fixed;width:160vmax;border-radius:9px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95) 35%,#fff 50%,rgba(255,230,140,.95) 65%,transparent);box-shadow:0 0 18px rgba(255,220,120,.9),0 0 40px rgba(255,90,70,.5)}
+.fx-hm{position:fixed;width:64px;height:64px;pointer-events:none}
+.fx-hm i{position:absolute;left:50%;top:50%;width:20px;height:4px;margin:-2px 0 0 -10px;background:#fff;border-radius:2px;box-shadow:0 0 0 1.5px var(--red),0 0 12px rgba(255,80,60,.9)}
+.fx-hm i:nth-child(1){transform:rotate(45deg) translateX(-20px)}.fx-hm i:nth-child(2){transform:rotate(45deg) translateX(20px)}
+.fx-hm i:nth-child(3){transform:rotate(-45deg) translateX(-20px)}.fx-hm i:nth-child(4){transform:rotate(-45deg) translateX(20px)}
+/* 被弾：弾の穴 */
+.fx-hole{position:fixed;width:150px;height:150px;pointer-events:none;filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}
+.fx-hole svg{width:100%;height:100%;display:block}
+/* 相手の連続正解 */
+.fx-chip{position:fixed;font:italic 900 18px Rubik,sans-serif;color:#fff;background:var(--red);border:2px solid var(--deep);border-radius:99px;padding:2px 12px;white-space:nowrap;box-shadow:0 3px 0 var(--deep),0 0 16px rgba(232,69,60,.7);z-index:21}
+/* バージョン */
+.ver{position:fixed;right:12px;bottom:8px;font:600 11px Rubik,sans-serif;color:rgba(246,241,228,.55);letter-spacing:.06em;z-index:7;pointer-events:none}
+body:not(.home) .ver{display:none}
+/* 大きい画面ではトップを大きく */
+@media (min-width:1300px) and (min-height:800px){.home-card{zoom:1.2}}
+@media (min-width:1600px) and (min-height:940px){.home-card{zoom:1.38}}
+@media (min-width:1900px) and (min-height:1050px){.home-card{zoom:1.55}}
 </style>
+<div class="ver">v1.0.7</div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
