@@ -95,7 +95,7 @@ function draw(){
   mapDefs();
   root.append("path").attr("class","sphere").attr("d",path({type:"Sphere"}));
   root.append("path").attr("class","grat").attr("d",path(d3.geoGraticule10()));
-  if(coastMesh)root.append("path").attr("class","coast").attr("d",path(coastMesh));
+  if(false&&coastMesh)root.append("path").attr("class","coast").attr("d",path(coastMesh));
   root.append("g").attr("class","land").selectAll("path.c").data(feats).join("path")
     .attr("class",f=>byNum.get(f.id)?"c":"c out")
     .attr("d",path).attr("data-a",f=>byNum.get(f.id)||"").attr("data-f",f=>f.id||f.properties.name)
@@ -1018,7 +1018,7 @@ let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(f
 
 renderTitle();
 fetch("countries-50m.json").then(r=>r.json()).then(topo=>{
-  coastMesh=topojson.mesh(topo,topo.objects.countries,(a,b)=>a===b);
+  // 海岸線の光は重いので使わない
   feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.properties.name!=="Antarctica");
   for(const f of feats){const a=byNum.get(f.id);if(a)featByA.set(a,f)}
   $("load").remove();draw();
