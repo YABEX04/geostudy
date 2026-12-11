@@ -60,6 +60,12 @@ try{
 store.miss=store.miss||{};
 for(const m of Object.keys(MODES)){store.col[m]=store.col[m]||[];store.best[m]=store.best[m]||{combo:0,score:0};store.miss[m]=store.miss[m]||{}}
 store.daily=store.daily||{};
+// プロフィール用の成績
+store.prof=Object.assign({n:0,ok:0,plays:0,wins:0,combo:0,c:{}},store.prof||{});
+const PF=store.prof;
+const ICONS=["🐼","🦊","🐯","🐸","🐧","🦉","🐙","🦁","🐨","🐳","🦄","🐻","🐰","🐱","🐶","🦖","🌏","🧭","✈️","🚗","🗺️","⭐","🔥","👑"];
+if(!store.icon)store.icon="🌏";
+function recAns(a,ok){if(!a)return;PF.n++;if(ok)PF.ok++;const c=PF.c[a]||(PF.c[a]=[0,0]);c[0]++;if(ok)c[1]++}
 const save=()=>{try{localStorage.setItem("kuniate-v2",JSON.stringify(store))}catch(e){}};
 const weak=m=>Object.keys(store.miss[m]).filter(a=>store.miss[m][a]>=2);
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
@@ -128,13 +134,9 @@ function draw(){
 function mapDefs(){
   if(svg.select("defs").size())return;
   const d=svg.insert("defs",":first-child");
-  const pt=d.append("pattern").attr("id","seaWave").attr("width",36).attr("height",18).attr("patternUnits","userSpaceOnUse");
-  pt.append("path").attr("d","M0 9 Q9 4 18 9 T36 9").attr("fill","none").attr("stroke","rgba(130,180,240,.07)").attr("stroke-width",.8);
-  const lg=d.append("linearGradient").attr("id","landG").attr("x1",0).attr("y1",0).attr("x2",0).attr("y2",1);
-  lg.append("stop").attr("offset","0").attr("stop-color","#4b5f84");lg.append("stop").attr("offset","1").attr("stop-color","#2d3b57");
-  const gl=d.append("filter").attr("id","glow").attr("x","-50%").attr("y","-50%").attr("width","200%").attr("height","200%");
-  gl.append("feGaussianBlur").attr("stdDeviation",3).attr("result","b");
-  const m=gl.append("feMerge");m.append("feMergeNode").attr("in","b");m.append("feMergeNode").attr("in","SourceGraphic");
+  // 海：中心が明るい紺のグラデーション（模様なしで軽く）
+  const sg=d.append("radialGradient").attr("id","seaG").attr("cx","50%").attr("cy","42%").attr("r","70%");
+  [["0","#16335a"],["0.55","#0c1d36"],["1","#060e1c"]].forEach(([o,c])=>sg.append("stop").attr("offset",o).attr("stop-color",c));
 }
 // 地図で国をえらぶ（GUESSで決定）
 let sel=null;
@@ -239,6 +241,7 @@ function start(kind,m){
   if(kind){st.kind=kind}
   if(m)st.base=m;
   if(st.kind!=="daily"&&st.base==="lang"&&!LQ){loadLang().then(()=>start(),()=>alertLoad());return}
+  PF.plays++;save();
   let qs;
   if(st.kind==="daily"){qs=shuffle(FQ.concat(PQ),seeded("kuniate-"+today())).slice(0,DAILY)}
   else{
@@ -285,7 +288,7 @@ function answer(a,engName,fid){
   const set=mode==="flag"?new Set([q.a]):mode==="plate"?sameLook.get(q.key):q.set;
   const ok=set.has(a);
   for(const c of set)mark(c,"right");
-  st.res.push(ok);
+  st.res.push(ok);recAns(q.a,ok);
   let isNew=false;
   const shown=ok?a:q.a; // 正解のときは、タップした国の解説を出す
   if(ok){
@@ -301,6 +304,7 @@ function answer(a,engName,fid){
     store.miss[mode][missKey(q)]=(store.miss[mode][missKey(q)]||0)+1;
   }
   if(st.kind==="normal"){const b=store.best[mode];b.combo=Math.max(b.combo,st.max)}
+  PF.combo=Math.max(PF.combo,st.max);
   save();
   $("combo").textContent=`${st.combo} コンボ`;
   const c=byA.get(shown);
@@ -366,8 +370,29 @@ function toHome(panel){
   hidePanels();$(panel).hidden=false;$("qbar").hidden=true;$("guessBar").hidden=true;$("hud").hidden=true;$("qno").hidden=true;$("combo").hidden=true;$("sheet").classList.remove("on");
   $("ttl").textContent="国当てドリル";
   document.body.classList.add("home");
-  renderTitle();
+  renderTitle();renderProf();
 }
+// トップのプロフィール
+function renderProf(){
+  $("pfIcon").textContent=store.icon;
+  if(document.activeElement!==$("pfName"))$("pfName").value=store.name||"";
+  $("pfRate").textContent=PF.n?Math.round(PF.ok/PF.n*100)+"%":"—";
+  $("pfPlays").textContent=PF.plays;$("pfCombo").textContent=PF.combo;$("pfWins").textContent=PF.wins;
+  const el=Object.entries(PF.c).filter(([a,c])=>c[0]>=3&&byA.get(a)).map(([a,c])=>({a,n:c[0],r:c[1]/c[0]}));
+  const good=el.slice().sort((x,y)=>y.r-x.r||y.n-x.n).slice(0,3);
+  const bad=el.filter(x=>!good.includes(x)).sort((x,y)=>x.r-y.r||y.n-x.n).slice(0,3);
+  const row=x=>`<div class="pc1"><img src="${flagURL(x.a)}" alt=""><span>${escH(byA.get(x.a).ja)}</span><b>${Math.round(x.r*100)}%</b></div>`;
+  const none='<div class="pfnone">データ集め中<br><small>3回以上出た国が表示されます</small></div>';
+  $("pfGood").innerHTML=good.length?good.map(row).join(""):none;
+  $("pfBad").innerHTML=bad.length?bad.map(row).join(""):none;
+}
+$("pfName").onchange=$("pfName").onblur=()=>{const v=$("pfName").value.trim().slice(0,10);if(v){store.name=v;save()}else $("pfName").value=store.name||""};
+$("pfIcon").onclick=()=>{
+  $("icGrid").innerHTML=ICONS.map(i=>`<button class="ic${i===store.icon?" on":""}">${i}</button>`).join("");
+  $("iconPick").hidden=false;
+};
+$("icGrid").onclick=e=>{const b=e.target.closest(".ic");if(!b)return;store.icon=b.textContent;save();$("iconPick").hidden=true;renderProf()};
+$("icClose").onclick=()=>{$("iconPick").hidden=true};
 function home(){toHome("title")}
 function menu(){FX.bgm(false);toHome("menu");try{history.replaceState(null,"",location.pathname)}catch(e){}}
 function renderTitle(){
@@ -440,6 +465,7 @@ function battleUI(){
   st.playing=true;document.body.classList.remove("home");
   hidePanels();$("qno").hidden=true;$("combo").hidden=true;$("next").hidden=true;
   $("hud").hidden=false;$("qbar").hidden=false;$("bSkip").hidden=true;$("guessBar").hidden=false;
+  PF.plays++;save();
   FX.bgm(true);
 }
 // ---- ローカル対戦（CPU・ゴースト）----
@@ -487,6 +513,7 @@ function bAnswer(a,fid){
   const t=bEl();if(!(t>=0)||t>QT||(!B.rt&&!B.t0))return;
   const ok=setFor(B.q).has(a);
   B.rec[B.k]=Math.round(t*1000)*2+(ok?1:0);
+  recAns(B.q.a,ok);save();
   if(B.rt)return rtSend(a,t,ok,fid);
   if(ok)return bResolve(me,t);
   bMiss(me);if(a)mark(a,"wrong");
@@ -603,6 +630,7 @@ function bEnd(){
   $("ttl").textContent="国当てドリル";$("bSkip").hidden=true;$("guessBar").hidden=true;
   $("hud").hidden=true;$("qbar").hidden=true;hidePanels();$("bend").hidden=false;$("bNote").textContent="";$("bAgain").disabled=false;
   const won=rank===1&&!me.out;
+  if(won){PF.wins++;save()}
   $("bTitle").textContent=won?"勝利！":me.out&&alive.length===0?"相打ち":"結果";
   $("bRank").textContent=`${rank}位 / ${n}人`;
   $("bSub").textContent=me.out?`${last+1}問目で脱落`:`${B.k+1}問で決着・残り ${f2(me.hp)}pt`;
@@ -965,6 +993,7 @@ async function ghostBattle(){
 $("bSkip").onclick=()=>{if(B&&B.on)bEnd()};
 $("goFriend").onclick=()=>openFriend();
 $("goRand").onclick=()=>openRand();
+try{renderProf()}catch(e){}
 {const m=/^#r-([A-Z0-9]{5})$/.exec(location.hash);if(m)setTimeout(()=>{if(!store.name)store.name="ゲスト"+(Math.random()*900+100|0);joinRoom(m[1])},0)}
 
 document.querySelectorAll(".ed[data-mode]").forEach(b=>b.onclick=()=>start("normal",b.dataset.mode));

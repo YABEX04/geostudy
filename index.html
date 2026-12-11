@@ -15,7 +15,7 @@
    PICTURE: 画面いっぱいの暗い海と、ほのかに浮かぶ陸地
    COLOUR and TYPE: 墨紺・すりガラス・金（正解の光）・赤（ダメージ）／Zen Kaku Gothic New＋数字はInter
    LAYOUT: 上に体力と問題、残りは地図、下にGUESS。結果は下からのシート */
-:root{color-scheme:dark;--bg:#070d18;--sea:#0a1628;--sea2:#11253f;--panel:rgba(16,24,40,.78);--glass:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--ink:#e8ecf3;--sub:#93a0b6;--gold:#d9b66a;--gold2:#f6d98c;--goldd:#8a6d2f;--ng:#ff5a5f;--got:#3fb6a8;--ok:var(--gold2)}
+:root{color-scheme:dark;--bg:#070d18;--sea:#0a1628;--sea2:#11253f;--panel:rgba(13,20,34,.94);--glass:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--ink:#e8ecf3;--sub:#93a0b6;--gold:#d9b66a;--gold2:#f6d98c;--goldd:#8a6d2f;--ng:#ff5a5f;--got:#3fb6a8;--ok:var(--gold2)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -31,7 +31,7 @@ button:disabled{opacity:.45;cursor:default}
 
 <style>
 #app{display:flex;flex-direction:column;height:100dvh;background:radial-gradient(130% 80% at 50% 0%,#14284a 0%,var(--bg) 60%)}
-.top{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(8,14,26,.85);backdrop-filter:blur(10px);border-bottom:1px solid rgba(217,182,106,.18);z-index:3}
+.top{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(8,14,26,.85);border-bottom:1px solid rgba(217,182,106,.18);z-index:3}
 .top .t{font-weight:700;font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
 .top .t::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:2px;transform:rotate(45deg);background:linear-gradient(135deg,var(--gold2),var(--goldd));box-shadow:0 0 8px var(--gold);vertical-align:2px}
 .icon{min-height:34px;padding:0 12px;border-radius:99px;background:var(--glass);border:1px solid var(--line);font-size:13px;font-weight:700;white-space:nowrap;color:var(--ink)}
@@ -106,17 +106,17 @@ button:disabled{opacity:.45;cursor:default}
 .mapbox::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 100% at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
 #map:active{cursor:grabbing}
-.sphere{fill:url(#seaWave);stroke:rgba(217,182,106,.25);stroke-width:1;vector-effect:non-scaling-stroke}
-.grat{fill:none;stroke:rgba(140,170,220,.07);stroke-width:.6;vector-effect:non-scaling-stroke;pointer-events:none}
+.sphere{fill:url(#seaG);stroke:rgba(217,182,106,.25);stroke-width:1;vector-effect:non-scaling-stroke}
+.grat{fill:none;stroke:rgba(217,182,106,.10);stroke-width:.6;stroke-dasharray:2 4;vector-effect:non-scaling-stroke;pointer-events:none}
 
-.c{fill:url(#landG);stroke:rgba(190,210,240,.28);stroke-width:.5;vector-effect:non-scaling-stroke;transition:fill .25s}
+.c{fill:#3a4a6a;stroke:rgba(190,210,240,.28);stroke-width:.5;vector-effect:non-scaling-stroke;transition:fill .25s}
 .c:hover{fill:#46597d}
 .c.out{fill:#1c2638;stroke:rgba(190,210,240,.12)}
 .c.got{fill:#2b6f6a}
 .c.sel{fill:#5d7aa8;stroke:var(--gold2);stroke-width:1.6}
-.c.right{fill:var(--gold);stroke:#fff3cf;stroke-width:1.4;filter:url(#glow)}
+.c.right{fill:var(--gold);stroke:#fff3cf;stroke-width:2.4}
 .c.wrong{fill:#a8323d;stroke:#ff9a9d;stroke-width:1.2}
-.coast{fill:none;stroke:rgba(140,200,255,.18);stroke-width:2.2;vector-effect:non-scaling-stroke;;pointer-events:none}
+.coast{fill:none;stroke:rgba(120,190,255,.16);stroke-width:3;vector-effect:non-scaling-stroke;;pointer-events:none}
 .mk .dot{fill:#0c1626;stroke:var(--gold2);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .mk.got .dot{fill:var(--got)}
 .mk.sel .dot{fill:#5d7aa8;stroke:#fff}
@@ -130,12 +130,12 @@ button:disabled{opacity:.45;cursor:default}
 .ring{fill:none;stroke:var(--gold2);vector-effect:non-scaling-stroke;pointer-events:none}
 .confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 .load{position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-weight:700}
-.zbtn{position:absolute;right:10px;bottom:84px;display:flex;flex-direction:column;gap:6px;z-index:2}
-.zbtn button{width:42px;min-height:42px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);font-size:20px;font-weight:700}
-.guess{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 16px;border-radius:99px;background:var(--panel);border:1px solid rgba(217,182,106,.35);backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:2;max-width:calc(100% - 24px)}
-.guess span{font-size:14px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.zbtn{position:absolute;right:10px;bottom:104px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.zbtn button{width:42px;min-height:42px;background:var(--panel);border:1px solid var(--line);font-size:20px;font-weight:700}
+.guess{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 24px;border-radius:99px;background:linear-gradient(180deg,rgba(20,30,50,.97),rgba(10,16,28,.97));border:1px solid rgba(217,182,106,.45);box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:2;max-width:calc(100% - 24px)}
+.guess span{font-size:21px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}.guess span b{font-weight:800}
 .guess span b{color:var(--ink)}
-.guess button{min-height:44px;padding:0 24px;border-radius:99px;font:800 16px Inter,sans-serif;letter-spacing:.12em;color:#1a1206;background:linear-gradient(180deg,var(--gold2),var(--gold));box-shadow:0 0 18px rgba(217,182,106,.45),inset 0 1px 0 rgba(255,255,255,.6)}
+.guess button{min-height:64px;padding:0 34px;border-radius:99px;font:800 23px Inter,sans-serif;letter-spacing:.12em;color:#1a1206;background:linear-gradient(180deg,var(--gold2),var(--gold));box-shadow:0 0 18px rgba(217,182,106,.45),inset 0 1px 0 rgba(255,255,255,.6)}
 .guess button:disabled{background:#3a4458;color:#8a94a8;box-shadow:none}
 </style>
   <div class="mapbox" id="box">
@@ -182,7 +182,7 @@ button:disabled{opacity:.45;cursor:default}
 body.home #box{display:none}
 body.home #app{background:radial-gradient(90% 60% at 50% 10%,#1b335c 0%,transparent 70%),radial-gradient(70% 50% at 90% 100%,rgba(217,182,106,.12),transparent 70%),var(--bg)}
 body.home .panel{inset:52px 0 0 0;align-items:center}
-.pcard{width:100%;max-width:460px;max-height:calc(100dvh - 86px);overflow:auto;background:var(--panel);border:1px solid rgba(217,182,106,.22);backdrop-filter:blur(14px);border-radius:20px;padding:22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06)}
+.pcard{width:100%;max-width:460px;max-height:calc(100dvh - 86px);overflow:auto;background:var(--panel);border:1px solid rgba(217,182,106,.22);border-radius:20px;padding:22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06)}
 .pcard h1{margin:0;font-size:30px;line-height:1.15;font-weight:900;letter-spacing:.06em;background:linear-gradient(180deg,#fff5d6,var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
 .pcard .lead{margin:8px 0 16px;color:var(--sub);font-size:14px}
 .back{min-height:32px;background:transparent;color:var(--sub);font-weight:700;padding:0;margin-bottom:6px;font-size:14px}
@@ -234,9 +234,32 @@ body.home .panel{inset:52px 0 0 0;align-items:center}
 .credit{margin-top:16px;font-size:11px;color:#6f7b91;line-height:1.6}
 .big{font:800 54px/1 Inter,sans-serif;text-align:center;margin:10px 0 6px;color:#fff;text-shadow:0 0 24px rgba(217,182,106,.45)}
 .rec{text-align:center;color:var(--gold2);font-weight:700;min-height:1.5em}
-.modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(3,6,12,.6);backdrop-filter:blur(4px);padding:20px}
+.modal{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(3,6,12,.6);padding:20px}
 .modal .pcard{max-width:340px;text-align:center}
 .modal p{margin:0 0 16px;font-weight:700;font-size:17px}
+/* プロフィール */
+.prof{margin:0 0 16px;padding:14px;border-radius:16px;background:linear-gradient(160deg,rgba(217,182,106,.10),rgba(255,255,255,.02) 45%);border:1px solid rgba(217,182,106,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.phead{display:flex;align-items:center;gap:12px}
+.av{flex:none;width:58px;height:58px;border-radius:50%;font-size:30px;line-height:1;padding:0;background:radial-gradient(circle at 35% 30%,#2a3b5c,#0e1728);border:2px solid var(--gold);box-shadow:0 0 0 3px rgba(217,182,106,.15),0 0 18px rgba(217,182,106,.35)}
+.pfn{flex:1;display:flex;flex-direction:column;gap:3px}
+.pfn input{width:100%;font:700 18px "Zen Kaku Gothic New",sans-serif;color:var(--ink);background:transparent;border:none;border-bottom:1px solid rgba(217,182,106,.35);padding:4px 2px;outline:none}
+.pfn input:focus{border-bottom-color:var(--gold2)}
+.pfn small{font-size:11px;color:var(--sub)}
+.pst{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 12px}
+.pst div{text-align:center;padding:8px 2px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid var(--line)}
+.pst b{display:block;font:800 20px/1.1 Inter,sans-serif;color:var(--gold2);text-shadow:0 0 12px rgba(217,182,106,.35)}
+.pst small{font-size:10.5px;color:var(--sub)}
+.pgw{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pgw h4{margin:0 0 6px;font-size:12px;letter-spacing:.08em;color:var(--sub)}
+.pgw .good h4::before{content:"▲ ";color:var(--got)}.pgw .bad h4::before{content:"▼ ";color:var(--ng)}
+.pc1{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05)}
+.pc1 img{width:22px;height:15px;object-fit:cover;border-radius:2px;flex:none}
+.pc1 span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc1 b{font:700 12px Inter,sans-serif}.good .pc1 b{color:var(--got)}.bad .pc1 b{color:#ff8a8e}
+.pfnone{font-size:12px;color:var(--sub);line-height:1.4}.pfnone small{font-size:10px;color:#6f7b91}
+.icg{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}
+.ic{font-size:26px;padding:6px 0;border-radius:10px;background:var(--glass);border:1px solid var(--line)}
+.ic.on{border-color:var(--gold);box-shadow:0 0 10px rgba(217,182,106,.4)}
 /* 演出 */
 #fxl{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
 .fx-bolt{position:fixed;width:16px;height:16px;border-radius:50%;background:#fff!important;box-shadow:0 0 10px 4px currentColor,0 0 28px 10px currentColor;color:var(--gold2)}
@@ -256,6 +279,22 @@ body.home .panel{inset:52px 0 0 0;align-items:center}
   <div class="pcard">
     <h1>国当てドリル</h1>
     <p class="lead">ジオゲッサーの練習用クイズ。ヒントを見て、世界地図で国をえらんで GUESS。</p>
+    <div class="prof">
+      <div class="phead">
+        <button class="av" id="pfIcon" aria-label="アイコンを変える">🌏</button>
+        <label class="pfn"><input id="pfName" maxlength="10" placeholder="名前を入力"><small>対戦でもこの名前 ・ アイコンはタップで変更</small></label>
+      </div>
+      <div class="pst">
+        <div><b id="pfRate">—</b><small>正解率</small></div>
+        <div><b id="pfPlays">0</b><small>遊んだ回数</small></div>
+        <div><b id="pfCombo">0</b><small>最高コンボ</small></div>
+        <div><b id="pfWins">0</b><small>対戦の勝ち</small></div>
+      </div>
+      <div class="pgw">
+        <div class="good"><h4>得意な国</h4><div id="pfGood"></div></div>
+        <div class="bad"><h4>苦手な国</h4><div id="pfBad"></div></div>
+      </div>
+    </div>
     <div class="mnu">
       <button class="mb mb-f" id="goFriend"><b>フレンドと</b><span>合言葉の部屋に集まって、同時に早押し勝負</span></button>
       <button class="mb" id="goRand"><b>誰かと</b><span>オンラインの人と勝負。いなければゴーストと</span></button>
@@ -264,6 +303,9 @@ body.home .panel{inset:52px 0 0 0;align-items:center}
     </div>
     <div class="credit">収録：<span id="sTotal"></span>か国・地域（ストリートビュー公式撮影あり）<br>国旗：flag-icons（MIT）／地図：Natural Earth／ナンバーの図：自作／解説の参考：Plonk It・GeoHints・GeoPinning</div>
   </div>
+</div>
+<div class="modal" id="iconPick" hidden>
+  <div class="pcard"><p>アイコンをえらぶ</p><div class="icg" id="icGrid"></div><button class="sub2" id="icClose">閉じる</button></div>
 </div>
 <div class="panel" id="online" hidden>
   <div class="pcard">

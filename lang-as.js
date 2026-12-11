@@ -129,7 +129,7 @@ L("フィリピン語",["ph"],[
 ["w","Bawal","禁止。"],
 ["w","Mag-ingat","注意。"],
 ["w","Tindahan","店。"],
-["w","Sari-sari Store","小さな雑貨店。英語とまざった看板がフィリピンらしい。"],
+["w","Sari-sari Store","小さな雑貨店。英語とまざった看板はフィリピンの特徴。"],
 ["w","Kainan","食堂。"],
 ["w","Barangay","地区（バランガイ）。"],
 ["w","Maligayang pagdating","ようこそ。"],
