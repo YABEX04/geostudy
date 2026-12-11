@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>国当てドリル</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@600&family=Noto+Sans+Lao:wght@600&family=Noto+Sans+Sinhala:wght@600&family=Noto+Serif+Tibetan:wght@600&family=Noto+Sans+Thai:wght@600&family=Noto+Sans+Bengali:wght@600&family=Noto+Sans+Devanagari:wght@600&family=Noto+Sans+Tamil:wght@600&family=Noto+Sans+Hebrew:wght@600&family=Noto+Sans+Arabic:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 旅の練習帳。明るく、テンポよく
+   IDEA: 旅人の地図帳とスタンプ帳。正解した国が地図に色づいていく
+   PICTURE: 画面いっぱいの世界地図そのものが遊び場
+   COLOUR and TYPE: 深い海の青・砂色の陸・集めた国はターコイズ・正解の黄／M PLUS Rounded 1c
+   LAYOUT: 上に国旗カード、残りは地図、結果は下からのシート */
+:root{color-scheme:light dark;--sea:light-dark(#1d5f86,#0b2636);--sea2:light-dark(#2a74a0,#123447);--land:light-dark(#efe4c8,#c9bd9c);--edge:light-dark(#a89870,#6f6448);--got:#2fb9a5;--ok:#ffd23f;--ng:#ff6b5b;--ink:light-dark(#10222e,#eef4f7);--card:light-dark(#ffffff,#16293a);--sub:light-dark(#5a6b75,#9fb2bd);--line:light-dark(#e3e8ec,#2a4052)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;min-height:44px;border-radius:14px}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="home">
+
+<style>
+#app{display:flex;flex-direction:column;height:100dvh}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);z-index:2}
+.top .t{font-weight:800;font-size:17px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{background:var(--line);border-radius:99px;padding:3px 12px;font-size:14px;font-weight:800;white-space:nowrap}
+.combo{background:var(--ok);color:#10222e}
+.combo.bump{animation:bump .35s}
+@keyframes bump{40%{transform:scale(1.35)}}
+.qbar{display:flex;align-items:center;justify-content:center;gap:14px;padding:12px;background:var(--card);box-shadow:0 6px 16px #0003;z-index:2}
+.flag{height:clamp(64px,12vh,96px);aspect-ratio:4/3;border-radius:8px;box-shadow:0 0 0 1px #0002,0 4px 10px #0003;background:#ddd;object-fit:cover}
+.qimg{display:flex;gap:10px;align-items:flex-end;justify-content:center}
+.pl{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;font-weight:800;color:var(--sub)}
+.plate{display:block;width:min(42vw,220px);height:auto;filter:drop-shadow(0 3px 5px #0003)}
+.qimg.one .plate{width:min(62vw,300px)}
+.noplate{width:min(42vw,220px);aspect-ratio:520/112;border:2px dashed var(--sub);border-radius:8px;display:grid;place-items:center;font-size:13px}
+.qbar.plate{flex-direction:column;gap:6px;padding:10px}
+.qbar{width:100%}.qimg{max-width:100%}.pl{min-width:0}
+.qbar.plate .qtxt{text-align:center}.qbar.plate .qtxt br,.qbar.plate .qtxt .hint{display:none}
+.qtxt{font-size:15px;color:var(--sub);line-height:1.3}
+.chartile{min-width:96px;padding:6px 22px;border-radius:16px;background:#fff;color:#111;font:700 clamp(44px,13vw,64px)/1.15 "Noto Sans","Segoe UI","Noto Sans Thai","Noto Sans Lao","Noto Sans Khmer","Noto Sans Sinhala","Noto Serif Tibetan","Noto Sans Bengali","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Hebrew","Noto Sans Arabic",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0002,0 4px 10px #0003}
+.chartile.wide{font-size:clamp(34px,10vw,48px)}
+.sign{max-width:min(88vw,420px);padding:12px 18px;font:700 clamp(19px,5.6vw,27px)/1.25 "Noto Sans","Segoe UI","Noto Sans Thai","Noto Sans Lao","Noto Sans Khmer","Noto Sans Sinhala","Noto Serif Tibetan","Noto Sans Bengali","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Hebrew","Noto Sans Arabic",system-ui,sans-serif;text-align:center;overflow-wrap:anywhere;box-shadow:0 4px 10px #0003}
+.sg-shop{background:#fbfaf6;color:#1c1c1c;border-radius:6px;border-bottom:8px solid #8a8f96;letter-spacing:.02em}
+.sg-street{background:#fff;color:#222;border:3px solid #333;border-radius:4px;font-weight:600}
+.sg-notice{background:#f1f1ee;color:#222;border:5px solid #b8bcc2;border-radius:10px;font-weight:600;font-size:clamp(17px,5vw,23px)}
+.sg-guide{background:#3e4650;color:#fff;border-radius:8px;border:3px solid #fff;outline:2px solid #3e4650}
+.qtxt b{display:block;color:var(--ink);font-size:18px}
+</style>
+<div id="app">
+  <div class="top">
+    <div class="t" id="ttl">国当てドリル</div>
+    <span class="pill" id="qno" hidden>1 / 10</span>
+    <span class="pill combo" id="combo" hidden>0 コンボ</span>
+  </div>
+  <div class="qbar" id="qbar" hidden>
+    <div class="qimg" id="qimg"></div>
+    <div class="qtxt"><b id="qq">どこの国？</b><span class="hint">地図をタップして答えよう<br>（2本指で拡大）</span></div>
+  </div>
+
+<style>
+.mapbox{position:relative;flex:1;background:radial-gradient(120% 90% at 50% 40%,var(--sea2),var(--sea));touch-action:none}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sphere{fill:none}
+.c{fill:var(--land);stroke:var(--edge);stroke-width:.5;vector-effect:non-scaling-stroke;transition:fill .25s}
+.c.out{fill:light-dark(#d6ccb3,#8f866d)}
+.c.got{fill:var(--got)}
+.c.right{fill:var(--ok)}
+.c.wrong{fill:var(--ng)}
+.mk .dot{fill:#fff;stroke:#10222e;stroke-width:2;vector-effect:non-scaling-stroke}
+.mk.got .dot{fill:var(--got)}
+.mk.right .dot{fill:var(--ok)}
+.mk.wrong .dot{fill:var(--ng)}
+.mk .hit{fill:transparent}
+.lbl{fill:#10222e;font-weight:800;stroke:#fffbe9;paint-order:stroke;stroke-linejoin:round;pointer-events:none}
+.lbl.out{fill:#5d5644;font-weight:500;opacity:.75}
+.confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800}
+.zbtn{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px}
+.zbtn button{width:44px;background:var(--card);color:var(--ink);font-size:22px;font-weight:800;box-shadow:0 3px 8px #0004}
+</style>
+  <div class="mapbox" id="box">
+    <svg id="map" role="img" aria-label="世界地図"></svg>
+    <div class="load" id="load">地図を読み込み中…</div>
+    <div class="zbtn"><button id="zin" aria-label="拡大">＋</button><button id="zout" aria-label="縮小">－</button><button id="zreset" aria-label="全体表示" style="font-size:15px">全体</button></div>
+  </div>
+</div>
+
+<style>
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:22px 22px 0 0;padding:16px 18px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px #0005;transform:translateY(110%);transition:transform .3s;max-width:640px;margin:auto}
+.sheet.on{transform:none}
+.res{display:flex;align-items:center;gap:12px}
+.mark{font-size:40px;font-weight:800;line-height:1}
+.mark.o{color:#e0a800}.mark.x{color:var(--ng)}
+.res img{height:44px;aspect-ratio:4/3;border-radius:5px;box-shadow:0 0 0 1px #0002}
+.res .nm{font-weight:800;font-size:20px;line-height:1.2}
+.drive{font-size:13px;color:var(--sub)}
+.tip{margin:10px 0 4px;padding:10px 12px;background:var(--line);border-radius:12px;font-size:15px}
+.yours{font-size:14px;color:var(--sub)}
+.memo{margin:0 0 6px;padding:8px 12px;border-left:4px solid var(--ok);font-size:15px}
+.memo b{font-size:12px;display:block;color:var(--sub)}
+.unsure{display:inline-block;font-size:11px;color:var(--ng);font-weight:800;margin-left:6px}
+.new{display:inline-block;background:var(--got);color:#fff;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.go{width:100%;margin-top:10px;background:#10222e;color:#fff;font-weight:800;font-size:17px}
+:root[data-theme=dark] .go{background:var(--ok);color:#10222e}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .go{background:var(--ok);color:#10222e}}
+</style>
+<div class="sheet" id="sheet" aria-live="polite">
+  <div class="res">
+    <div class="mark" id="mark">○</div>
+    <img id="rflag" alt="">
+    <div><div class="nm" id="rname"></div><div class="drive" id="rdrive"></div></div>
+  </div>
+  <div class="tip" id="rtip"></div>
+  <div class="memo" id="rmemo" hidden><b>覚え方</b><span></span></div>
+  <div class="yours" id="rsame"></div>
+  <div class="yours" id="ryours"></div>
+  <button class="go" id="next">次へ</button>
+</div>
+
+<style>
+.panel{position:fixed;inset:auto 0 0 0;z-index:6;display:flex;justify-content:center;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.panel[hidden]{display:none}
+body.home #box{display:none}
+body.home #app{background:radial-gradient(120% 90% at 50% 30%,var(--sea2),var(--sea))}
+body.home #title{inset:56px 0 0 0;align-items:center}
+.pcard{width:100%;max-width:460px;max-height:calc(100dvh - 90px);overflow:auto;background:var(--card);border-radius:22px;padding:20px;box-shadow:0 10px 40px #0006}
+.pcard h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}
+.pcard .lead{margin:6px 0 14px;color:var(--sub);font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.st{background:var(--line);border-radius:14px;padding:8px;text-align:center}
+.st b{display:block;font-size:22px;line-height:1.2}
+.st span{font-size:12px;color:var(--sub)}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:-4px 0 14px}
+.bar i{display:block;height:100%;background:var(--got);border-radius:99px}
+.eds{display:grid;gap:10px}
+.ed{display:block;width:100%;text-align:left;background:var(--line);color:var(--ink);padding:12px 14px;border:2px solid transparent}
+.ed:hover{border-color:var(--ok)}
+.ed .en{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:19px}
+.ed .en i{font-style:normal;background:var(--ok);color:#10222e;border-radius:99px;padding:2px 12px;font-size:14px}
+.ed .es{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+.ed .bar{display:block;margin:8px 0 0;height:8px;background:var(--card)}
+.edw{display:grid;gap:6px}
+.rv{width:100%;min-height:40px;background:transparent;border:2px solid var(--ng);color:var(--ink);font-weight:800;font-size:14px}
+.ed.daily{background:var(--ok);color:#10222e}.ed.daily .es{color:#3b3a2a}.ed.daily .en i{background:#10222e;color:#fff}
+.share{margin:0 0 12px;text-align:center}
+.share pre{margin:0 0 8px;padding:10px;background:var(--line);border-radius:12px;font:15px/1.5 inherit;white-space:pre-wrap;user-select:text}
+.share button{width:100%;background:#10222e;color:#fff;font-weight:800}
+.start{width:100%;background:var(--ok);color:#10222e;font-weight:800;font-size:18px;min-height:54px}
+.sub2{width:100%;margin-top:8px;background:var(--line);color:var(--ink);font-weight:800}
+.credit{margin-top:12px;font-size:12px;color:var(--sub);line-height:1.5}
+.big{font-size:52px;font-weight:800;line-height:1;text-align:center;margin:6px 0}
+.rec{text-align:center;color:#e0a800;font-weight:800;min-height:1.5em}
+</style>
+<div class="panel" id="title">
+  <div class="pcard">
+    <h1>国当てドリル</h1>
+    <p class="lead">ヒントを見て、世界地図でその国をタップ。<br>正解した国は地図に色がついて、編ごとにコレクションになります。</p>
+    <div class="eds">
+      <button class="ed daily" id="dailyBtn"><span class="en">今日の5問<i>毎日</i></span><span class="es" id="s-daily"></span></button>
+      <div class="edw"><button class="ed" data-mode="flag"><span class="en">国旗編<i>10問</i></span><span class="es" id="s-flag"></span><span class="bar"><i id="b-flag" style="width:0"></i></span></button><button class="rv" id="r-flag" data-mode="flag" hidden></button></div>
+      <div class="edw"><button class="ed" data-mode="lang"><span class="en">文字・言語編<i>10問</i></span><span class="es" id="s-lang"></span><span class="es">英語は使う国が多いので出題しません</span><span class="bar"><i id="b-lang" style="width:0"></i></span></button><button class="rv" id="r-lang" data-mode="lang" hidden></button></div>
+      <div class="edw"><button class="ed" data-mode="plate"><span class="en">ナンバー編<i>10問</i></span><span class="es" id="s-plate"></span><span class="bar"><i id="b-plate" style="width:0"></i></span></button><button class="rv" id="r-plate" data-mode="plate" hidden></button></div>
+    </div>
+    <div class="credit">収録：<span id="sTotal"></span>か国・地域（ストリートビュー公式撮影あり）<br>国旗：flag-icons（MIT）／地図：Natural Earth／ナンバーの図：自作／解説の参考：Plonk It・GeoHints・GeoPinning</div>
+  </div>
+</div>
+<div class="panel" id="end" hidden>
+  <div class="pcard">
+    <h1>結果</h1>
+    <div class="big" id="eScore">0 / 10</div>
+    <div class="rec" id="eRec"></div>
+    <div class="stats">
+      <div class="st"><b id="eCombo">0</b><span>最大コンボ</span></div>
+      <div class="st"><b id="eNew">0</b><span>新しく集めた国</span></div>
+      <div class="st"><b id="eGot">0</b><span>集めた国</span></div>
+    </div>
+    <div class="share" id="share" hidden><pre id="shareTxt"></pre><button id="copyBtn">結果をコピー</button></div>
+    <button class="start" id="againBtn">もう一回</button>
+    <button class="sub2" id="homeBtn">タイトルへ</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="data.js"></script>
+<script src="plates.js"></script>
+<script src="plate-draw.js"></script>
+<script src="names-out.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
